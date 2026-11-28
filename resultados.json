@@ -292,5 +292,25 @@
     ],
     "fecha": "2026-11-28",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 6PM",
+    "numeros": [
+      "27",
+      "92",
+      "74"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte 6PM",
+    "numeros": [
+      "66",
+      "18",
+      "82"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
   }
 ]
