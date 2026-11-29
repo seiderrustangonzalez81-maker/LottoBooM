@@ -88,5 +88,15 @@
     ],
     "fecha": "2026-11-29",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 12PM",
+    "numeros": [
+      "34",
+      "08",
+      "72"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
   }
 ]
