@@ -224,5 +224,37 @@
     ],
     "fecha": "2026-11-29",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "06",
+      "77",
+      "01"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 4PM",
+    "numeros": [
+      "35",
+      "48",
+      "94"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "New York 2:30 PM",
+    "fecha": "2026-11-29",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "444",
+    "pick4": "5595",
+    "pick5": "",
+    "fijo": "44",
+    "corrido_1": "55",
+    "corrido_2": "95"
   }
 ]
