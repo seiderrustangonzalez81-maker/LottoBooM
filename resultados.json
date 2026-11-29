@@ -266,5 +266,15 @@
     ],
     "fecha": "2026-11-29",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 6PM",
+    "numeros": [
+      "27",
+      "26",
+      "53"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
   }
 ]
