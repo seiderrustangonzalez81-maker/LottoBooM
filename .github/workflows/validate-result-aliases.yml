@@ -1,0 +1,30 @@
+name: Validate result aliases
+
+on:
+  push:
+    branches:
+      - "fix/texas-night-result-alias-20261129"
+  pull_request:
+    branches: [main]
+    paths:
+      - "sorteos/management/commands/load_results.py"
+      - "sorteos/fixtures/sorteos.json"
+      - "scripts/tests/test_result_name_mapping.py"
+      - ".github/workflows/validate-result-aliases.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  alias-mapping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify Texas night result destination
+        run: python scripts/tests/test_result_name_mapping.py
