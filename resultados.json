@@ -366,5 +366,55 @@
     "fijo": "21",
     "corrido_1": "62",
     "corrido_2": "46"
+  },
+  {
+    "sorteo_nombre": "La Primera Noche",
+    "numeros": [
+      "09",
+      "86",
+      "57"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "King Lottery Noche",
+    "numeros": [
+      "29",
+      "01",
+      "04"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real Noche",
+    "numeros": [
+      "37",
+      "22",
+      "40"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "88",
+      "94",
+      "04"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "18",
+      "35",
+      "79"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
   }
 ]
