@@ -187,12 +187,22 @@
     "sorteo_nombre": "Florida 1:35 PM",
     "fecha": "2026-11-29",
     "fuente": "lotteryusa",
-    "pick2": "",
-    "pick3": "",
+    "pick2": "87",
+    "pick3": "013",
     "pick4": "6460",
-    "pick5": "",
-    "fijo": "",
+    "pick5": "96197",
+    "fijo": "13",
     "corrido_1": "64",
     "corrido_2": "60"
+  },
+  {
+    "sorteo_nombre": "Nacional Gana Más",
+    "numeros": [
+      "86",
+      "60",
+      "96"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
   }
 ]
