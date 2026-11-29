@@ -490,5 +490,39 @@
     "fijo": "50",
     "corrido_1": "39",
     "corrido_2": "30"
+  },
+  {
+    "sorteo_nombre": "New Jersey Noche",
+    "numeros": [
+      "08",
+      "98",
+      "34"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Texas 10:12 PM",
+    "fecha": "2026-11-28",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "047",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "47",
+    "corrido_1": "",
+    "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "New Jersey 10:57 PM",
+    "fecha": "2026-11-28",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "808",
+    "pick4": "9834",
+    "pick5": "",
+    "fijo": "08",
+    "corrido_1": "98",
+    "corrido_2": "34"
   }
 ]
