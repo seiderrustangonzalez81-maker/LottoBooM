@@ -256,5 +256,15 @@
     "fijo": "44",
     "corrido_1": "55",
     "corrido_2": "95"
+  },
+  {
+    "sorteo_nombre": "Anguilla 5PM",
+    "numeros": [
+      "08",
+      "39",
+      "09"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
   }
 ]
