@@ -446,5 +446,15 @@
     ],
     "fecha": "2026-11-28",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 10PM",
+    "numeros": [
+      "02",
+      "20",
+      "65"
+    ],
+    "fecha": "2026-11-28",
+    "fuente": "enloteria"
   }
 ]
