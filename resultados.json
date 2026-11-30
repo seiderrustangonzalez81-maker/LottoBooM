@@ -380,5 +380,25 @@
     ],
     "fecha": "2026-11-29",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte 6PM",
+    "numeros": [
+      "02",
+      "70",
+      "34"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 9PM",
+    "numeros": [
+      "54",
+      "68",
+      "30"
+    ],
+    "fecha": "2026-11-29",
+    "fuente": "enloteria"
   }
 ]
