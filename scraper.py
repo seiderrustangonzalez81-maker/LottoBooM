@@ -619,6 +619,7 @@ def scrape_lotteryusa(page, sorteo=None):
                         soup = BeautifulSoup(page.content(), 'html.parser')
                         tarjeta = _extraer_tarjeta_lotteryusa(soup)
                         if not tarjeta:
+                            _esperar_reintento(intento)
                             continue
 
                         fecha_tarjeta = _extraer_fecha_lotteryusa(tarjeta, nombre_db)
@@ -635,6 +636,7 @@ def scrape_lotteryusa(page, sorteo=None):
                         cantidad_requerida = {"pick2": 2, "pick3": 3, "pick4": 4, "pick5": 5}[juego]
                         if len(numeros) < cantidad_requerida:
                             print(f"  ⚠️ [{nombre_db} - {juego}] Resultado incompleto ({len(numeros)}/{cantidad_requerida}); no se guarda este campo.")
+                            _esperar_reintento(intento)
                             continue
 
                         if juego == "pick2":
