@@ -160,5 +160,17 @@
     ],
     "fecha": "2026-11-30",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Georgia 12:30 PM",
+    "fecha": "2026-11-30",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "671",
+    "pick4": "0000",
+    "pick5": "",
+    "fijo": "71",
+    "corrido_1": "00",
+    "corrido_2": "00"
   }
 ]
