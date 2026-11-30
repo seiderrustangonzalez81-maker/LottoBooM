@@ -182,5 +182,17 @@
     ],
     "fecha": "2026-11-30",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "New Jersey 12:50 PM",
+    "fecha": "2026-11-30",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "446",
+    "pick4": "1672",
+    "pick5": "",
+    "fijo": "46",
+    "corrido_1": "16",
+    "corrido_2": "72"
   }
 ]
