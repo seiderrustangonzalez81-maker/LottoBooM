@@ -30,7 +30,16 @@ jobs:
       - name: Run scraper
         run: python scraper.py
 
+      - name: Guardar resultados de prueba
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-prueba-${{ github.run_id }}
+          path: resultados.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Commit and push
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.email "action@github.com"
           git config user.name "GitHub Action"
