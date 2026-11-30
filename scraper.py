@@ -1,5 +1,7 @@
+import argparse
 import json
 import os
+import random
 import time
 import re
 import unicodedata
@@ -464,7 +466,25 @@ def scroll_hasta_estabilizar(page, max_intentos=20, pausa_ms=3000):
         page.wait_for_timeout(pausa_ms)
     print(f"  ⚠️ Máximo de scrolls alcanzado. Tarjetas: {actuales}")
 
-def scrape_principal(page):
+def _clave_sorteo(nombre):
+    import unicodedata
+    clave = unicodedata.normalize("NFKD", str(canonizar_nombre_sorteo(nombre) or "").casefold())
+    clave = "".join(c for c in clave if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", clave).strip()
+
+
+def _coincide_sorteo(nombre, filtro):
+    return not filtro or _clave_sorteo(nombre) == _clave_sorteo(filtro)
+
+
+def _esperar_reintento(intento, base=2, maximo=30):
+    demora = min(maximo, base * (2 ** intento))
+    demora = random.uniform(demora * 0.8, demora * 1.2)
+    print(f"  ⏳ Esperando {demora:.1f}s antes del siguiente intento.")
+    time.sleep(demora)
+
+
+def scrape_principal(page, sorteo=None):
     print("Extrayendo enloteria (principal)...")
     resultados = []
     try:
@@ -483,7 +503,7 @@ def scrape_principal(page):
     for tarjeta in tarjetas:
         try:
             nombre = normalizar_nombre(tarjeta.get("data-lottery-name", "").strip())
-            if not nombre or nombre in NOMBRES_IGNORADOS:
+            if not nombre or nombre in NOMBRES_IGNORADOS or not _coincide_sorteo(nombre, sorteo):
                 continue
             numeros = extraer_numeros_validos(tarjeta)
             fecha_resultado = calcular_fecha_sorteo_enloteria(nombre)
@@ -499,7 +519,9 @@ def scrape_principal(page):
             print(f"  Error procesando tarjeta: {e}")
     return resultados
 
-def scrape_especifica(page, url, nombre_forzado):
+def scrape_especifica(page, url, nombre_forzado, sorteo=None):
+    if not _coincide_sorteo(nombre_forzado, sorteo):
+        return []
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(4000)
@@ -564,13 +586,15 @@ def _extraer_numeros_lotteryusa(tarjeta):
     return []
 
 # ⬅️ CORREGIDO: ahora recibe `page` de Playwright y navega con él (evita los 403)
-def scrape_lotteryusa(page):
+def scrape_lotteryusa(page, sorteo=None):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
     print(f"  Fecha actual Este (EE.UU.): {fecha_este()}")
     print(f"  Fecha actual Cuba: {fecha_cuba()}")
 
     for nombre_db, juegos in URLS_MULTI.items():
+        if not _coincide_sorteo(nombre_db, sorteo):
+            continue
         fecha_esperada_local, fecha_esperada_cuba = calcular_fechas_esperadas_usa(nombre_db)
         if not fecha_esperada_local or not fecha_esperada_cuba:
             print(f"  ⏭️ {nombre_db}: no está programado para hoy.")
@@ -604,7 +628,7 @@ def scrape_lotteryusa(page):
                         # de Georgia (11:34 PM) aunque el run caiga después de medianoche.
                         if fecha_tarjeta != fecha_esperada_local:
                             print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/3.")
-                            time.sleep(2)
+                            _esperar_reintento(intento)
                             continue
 
                         numeros = _extraer_numeros_lotteryusa(tarjeta)
@@ -635,7 +659,7 @@ def scrape_lotteryusa(page):
                         break
                     except Exception as e:
                         print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1} ({url}): {e}")
-                        time.sleep(2)
+                        _esperar_reintento(intento)
 
         if exito_total:
             juegos_faltantes = [j for j in juegos if not resultado_sorteo.get(j)]
@@ -689,6 +713,16 @@ def informar_cobertura(resultados):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Scraper de resultados de loterías.")
+    parser.add_argument(
+        "--sorteo",
+        help="Procesa únicamente el sorteo indicado (nombre canónico o alias conocido).",
+    )
+    args = parser.parse_args()
+    filtro_sorteo = args.sorteo.strip() if args.sorteo else None
+    if filtro_sorteo:
+        print(f"=== MODO SELECTIVO: {filtro_sorteo} ===")
+
     todos_nuevos = []
 
     now_cuba = obtener_hora_cuba()
@@ -719,14 +753,14 @@ def main():
         page.set_default_timeout(60000)
 
         try:
-            res = scrape_principal(page)
+            res = scrape_principal(page, filtro_sorteo)
             print(f"  → {len(res)} sorteos de principal")
             todos_nuevos.extend(res)
         except Exception as e:
             print(f"Error principal: {e}")
 
         try:
-            res = scrape_especifica(page, URL_QUEMAITO, "El Quemaito Mayor")
+            res = scrape_especifica(page, URL_QUEMAITO, "El Quemaito Mayor", filtro_sorteo)
             if res:
                 print("  → El Quemaito Mayor OK")
             todos_nuevos.extend(res)
@@ -734,7 +768,7 @@ def main():
             print(f"Error Quemaito: {e}")
 
         try:
-            res = scrape_especifica(page, URL_QUINIELON, "El Quinielon Dia")
+            res = scrape_especifica(page, URL_QUINIELON, "El Quinielon Dia", filtro_sorteo)
             if res:
                 print("  → El Quinielon Dia OK")
             todos_nuevos.extend(res)
@@ -742,7 +776,7 @@ def main():
             print(f"Error Quinielon: {e}")
 
         try:
-            res = scrape_lotteryusa(page)
+            res = scrape_lotteryusa(page, filtro_sorteo)
             print(f"  → {len(res)} sorteos de lotteryusa")
             todos_nuevos.extend(res)
         except Exception as e:
