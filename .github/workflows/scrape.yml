@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      sorteo:
+        description: 'Procesar solo este sorteo (opcional)'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: scrape-loterias
@@ -43,7 +49,13 @@ jobs:
       - name: Run scraper
         env:
           PYTHONTZPATH: ""
-        run: python scraper.py
+          SORTEO: ${{ github.event.inputs.sorteo || '' }}
+        run: |
+          if [ -n "$SORTEO" ]; then
+            python scraper.py --sorteo "$SORTEO"
+          else
+            python scraper.py
+          fi
 
       - name: Commit and push resultados.json
         run: |
@@ -51,9 +63,64 @@ jobs:
           git config user.name "GitHub Action"
           git add resultados.json
           if git diff --cached --quiet; then
-            echo "No hay cambios en resultados.json."
-            exit 0
+            echo "No hay cambios en resultados.json; se enviará igualmente el estado actual."
+          else
+            git commit -m "Update resultados"
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-          git commit -m "Update resultados"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Send signed results webhook
+        env:
+          IMPORT_WEBHOOK_URL: ${{ secrets.IMPORT_WEBHOOK_URL }}
+          IMPORT_WEBHOOK_SECRET: ${{ secrets.IMPORT_WEBHOOK_SECRET }}
+        run: |
+          test -n "$IMPORT_WEBHOOK_URL" || { echo "Falta el secreto IMPORT_WEBHOOK_URL"; exit 1; }
+          test -n "$IMPORT_WEBHOOK_SECRET" || { echo "Falta el secreto IMPORT_WEBHOOK_SECRET"; exit 1; }
+
+          python - <<'PY'
+          import datetime
+          import hashlib
+          import hmac
+          import json
+          import os
+          import pathlib
+          import subprocess
+          import uuid
+
+          with open("resultados.json", "r", encoding="utf-8") as archivo:
+              contenido = json.load(archivo)
+          if not isinstance(contenido, list):
+              raise SystemExit("resultados.json debe conservar su estructura de lista JSON")
+
+          payload = {
+              "event_id": str(uuid.uuid4()),
+              "sha": subprocess.check_output(
+                  ["git", "rev-parse", "HEAD"], text=True
+              ).strip(),
+              "timestamp": datetime.datetime.now(
+                  datetime.timezone.utc
+              ).isoformat().replace("+00:00", "Z"),
+              "resultados": {"contenido": contenido},
+          }
+          cuerpo = json.dumps(
+              payload, ensure_ascii=False, separators=(",", ":")
+          ).encode("utf-8")
+          firma = hmac.new(
+              os.environ["IMPORT_WEBHOOK_SECRET"].encode("utf-8"),
+              cuerpo,
+              hashlib.sha256,
+          ).hexdigest()
+
+          pathlib.Path("/tmp/lottoboom-webhook-body.json").write_bytes(cuerpo)
+          pathlib.Path("/tmp/lottoboom-webhook-signature.txt").write_text(
+              "sha256=" + firma, encoding="ascii"
+          )
+          PY
+
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-all-errors --retry-delay 2 \
+            --request POST "$IMPORT_WEBHOOK_URL" \
+            --header "Content-Type: application/json" \
+            --header "X-LottoBooM-Signature: $(cat /tmp/lottoboom-webhook-signature.txt)" \
+            --data-binary @/tmp/lottoboom-webhook-body.json
