@@ -71,6 +71,7 @@ jobs:
           fi
 
       - name: Send signed results webhook
+        if: github.ref == 'refs/heads/main'
         env:
           IMPORT_WEBHOOK_URL: ${{ secrets.IMPORT_WEBHOOK_URL }}
           IMPORT_WEBHOOK_SECRET: ${{ secrets.IMPORT_WEBHOOK_SECRET }}
