@@ -8,8 +8,9 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
-TZ_CUBA = ZoneInfo("America/Havana")
+TZ_CUBA = ZoneInfo("Etc/GMT+4")  # Cuba UTC-4 fijo
 TZ_ESTE = ZoneInfo("America/New_York")
+TZ_CENTRAL = ZoneInfo("America/Chicago")
 
 URL_MAIN = "https://enloteria.com/resultados-loterias-hoy"
 URL_QUEMAITO = "https://enloteria.com/resultados-el-quemaito-mayor-hoy"
@@ -111,21 +112,40 @@ def calcular_fecha_sorteo_enloteria(nombre):
         return (ahora_cuba - timedelta(days=1)).strftime("%Y-%m-%d")
     return ahora_cuba.strftime("%Y-%m-%d")
 
-def calcular_fecha_esperada_usa(nombre_db):
+def calcular_fechas_usa(nombre_db):
+    # Texas y Tennessee usan horario Central; los demás, Eastern.
+    nombre = nombre_db.lower()
+    tz_estado = (
+        TZ_CENTRAL
+        if nombre.startswith(("texas", "tennessee"))
+        else TZ_ESTE
+    )
+
+    ahora_estado = datetime.now(tz_estado)
     hora_sorteo = parsear_hora_sorteo(nombre_db)
-    if not hora_sorteo:
-        return fecha_este()
-    hora, minuto = hora_sorteo
-    ahora_este = datetime.now(TZ_ESTE)
-    hoy_sorteo = ahora_este.replace(hour=hora, minute=minuto, second=0, microsecond=0)
-    if ahora_este >= hoy_sorteo:
-        dt_sorteo = hoy_sorteo
+
+    if hora_sorteo:
+        hora, minuto = hora_sorteo
+        hoy_sorteo = ahora_estado.replace(
+            hour=hora, minute=minuto, second=0, microsecond=0
+        )
+        dt_sorteo = (
+            hoy_sorteo
+            if ahora_estado >= hoy_sorteo
+            else hoy_sorteo - timedelta(days=1)
+        )
     else:
-        dt_sorteo = hoy_sorteo - timedelta(days=1)
-    
-    # FIX_FECHA_CUBA_V1: Convertir la fecha de ET a Cuba
-    dt_cuba = dt_sorteo.astimezone(TZ_CUBA)
-    return dt_cuba.strftime("%Y-%m-%d")
+        dt_sorteo = ahora_estado
+
+    fecha_local = dt_sorteo.strftime("%Y-%m-%d")
+    fecha_cuba = dt_sorteo.astimezone(TZ_CUBA).strftime("%Y-%m-%d")
+
+    return fecha_local, fecha_cuba
+
+
+def calcular_fecha_esperada_usa(nombre_db):
+    # Se conserva como compatibilidad: devuelve la fecha Cuba.
+    return calcular_fechas_usa(nombre_db)[1]
 
 def normalizar_nombre(nombre):
     return " ".join(nombre.split())
@@ -259,7 +279,7 @@ def scrape_lotteryusa(page):
     print(f"  Fecha actual Cuba: {fecha_cuba()}")
 
     for nombre_db, juegos in URLS_MULTI.items():
-        fecha_esperada = calcular_fecha_esperada_usa(nombre_db)
+        fecha_local_esperada, fecha_esperada = calcular_fechas_usa(nombre_db)
         resultado_sorteo = {
             "sorteo_nombre": nombre_db, "fecha": fecha_esperada, "fuente": "lotteryusa",
             "pick2": "", "pick3": "", "pick4": "", "pick5": "",
@@ -284,17 +304,36 @@ def scrape_lotteryusa(page):
 
                         fecha_tarjeta = _extraer_fecha_lotteryusa(tarjeta, nombre_db)
 
-                        # ⬅️ CORREGIDO: comparar contra `fecha_esperada` (hora del sorteo),
+                        if fecha_tarjeta is None:
+                            print(f"  ⏳ [{nombre_db} - {juego}] Fecha aún no publicada; se reintentará.")
+                            continue
+
+                        # Comparar con la fecha local del sorteo.
                         # NO contra "hoy en ET". Permite capturar el sorteo nocturno
                         # de Georgia (11:34 PM) aunque el run caiga después de medianoche.
-                        if fecha_tarjeta != fecha_esperada:
-                            print(f"  ⏭️ [{nombre_db} - {juego}] Omitido: tarjeta muestra {fecha_tarjeta}, se esperaba {fecha_esperada}.")
+                        if fecha_tarjeta != fecha_local_esperada:
+                            print(f"  ⏭️ [{nombre_db} - {juego}] Omitido: tarjeta muestra {fecha_tarjeta}, se esperaba {fecha_local_esperada}.")
                             exito_juego = True
                             break
 
                         numeros = _extraer_numeros_lotteryusa(tarjeta)
-                        if not numeros:
+                        cantidad_requerida = int(juego.replace("pick", ""))
+
+                        if (
+                            len(numeros) < cantidad_requerida
+                            or any(
+                                not str(n).strip().isdigit()
+                                for n in numeros[:cantidad_requerida]
+                            )
+                        ):
+                            print(
+                                f"  ⏳ [{nombre_db} - {juego}] "
+                                f"Resultado incompleto: {numeros}. "
+                                f"Se necesitan {cantidad_requerida} números."
+                            )
                             continue
+
+                        numeros = numeros[:cantidad_requerida]
 
                         if juego == "pick2":
                             resultado_sorteo["pick2"] = "".join(numeros[:2])
@@ -396,11 +435,32 @@ def main():
 
     dic = {}
     for r in guardados:
-        # Solo cargar los de hoy (no ayer)
-        if r.get("fecha") == hoy_cuba or r.get("fecha") == hoy_et:
+        # Las fechas almacenadas en el JSON corresponden a Cuba UTC-4.
+        if r.get("fecha") in (hoy_cuba, ayer_cuba):
             dic[f"{r['sorteo_nombre']}|{r['fecha']}"] = r
     for n in todos_nuevos:
-        dic[f"{n['sorteo_nombre']}|{n['fecha']}"] = n
+        clave = f"{n['sorteo_nombre']}|{n['fecha']}"
+        anterior = dic.get(clave, {})
+        combinado = dict(anterior)
+
+        combinado.update({
+            k: v for k, v in n.items()
+            if v not in (None, "")
+        })
+
+        # Recalcular derivados cuando llega el Pick correspondiente.
+        if combinado.get("pick3"):
+            pick3 = str(combinado["pick3"])
+            if len(pick3) >= 3:
+                combinado["fijo"] = pick3[-2:]
+
+        if combinado.get("pick4"):
+            pick4 = str(combinado["pick4"])
+            if len(pick4) >= 4:
+                combinado["corrido_1"] = pick4[:2]
+                combinado["corrido_2"] = pick4[2:4]
+
+        dic[clave] = combinado
 
     # Filtro 2 dias (sin ventana de gracia)
     finales_filtrados = []
@@ -409,7 +469,8 @@ def main():
     for r in dic.values():
         fecha = r.get('fecha')
         fuente = r.get('fuente', '')
-        fechas_validas = (hoy_cuba,) if fuente == 'enloteria' else (hoy_et,)
+        # Ambas fuentes guardan la fecha convertida a Cuba UTC-4.
+        fechas_validas = (hoy_cuba, ayer_cuba)
         if fecha in fechas_validas:
             finales_filtrados.append(r)
         else:
@@ -419,7 +480,7 @@ def main():
         json.dump(finales_filtrados, f, ensure_ascii=False, indent=2)
 
     print(f"✅ Guardados {len(finales_filtrados)} resultados vigentes "
-          f"(Cuba={hoy_cuba} / ET={hoy_et}).")
+          f"(fechas Cuba UTC-4: {hoy_cuba} y {ayer_cuba}).")
     if descartados:
         print(f"⏭️  Descartados {len(descartados)} resultados de fechas no vigentes:")
         for d in descartados:
