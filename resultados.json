@@ -150,5 +150,15 @@
     ],
     "fecha": "2026-11-30",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real",
+    "numeros": [
+      "78",
+      "26",
+      "42"
+    ],
+    "fecha": "2026-11-30",
+    "fuente": "enloteria"
   }
 ]
