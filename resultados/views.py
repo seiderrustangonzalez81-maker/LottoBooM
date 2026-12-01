@@ -246,63 +246,113 @@ def jugada_es_ganadora(jugada, resultado):
     num_jugado = str(jugada.numero or '').strip().upper()
 
     def _n(v):
-        return str(v).strip().upper() if v else None
+        return str(v).strip().upper() if v else ''
 
-    fijo_g   = _n(resultado.fijo)
-    corr1_g  = _n(resultado.corrido_1)
-    corr2_g  = _n(resultado.corrido_2)
-    pick4_g  = _n(resultado.pick4)
+    fijo_g = _n(resultado.fijo)
+    corr1_g = _n(resultado.corrido_1)
+    corr2_g = _n(resultado.corrido_2)
+    pick2_g = _n(resultado.pick2)
+    pick3_g = _n(resultado.pick3)
+    pick4_g = _n(resultado.pick4)
+    pick5_g = _n(resultado.pick5)
+    pf_g = _n(resultado.pf)
+    cent1_g = _n(resultado.centena_corrida_1)
+    cent2_g = _n(resultado.centena_corrida_2)
 
-    # Corridos base: los del JSON (57, 56)
-    corridos_ganadores = [c for c in [corr1_g, corr2_g] if c]
-
-    # Añadir corridos derivados del Pick4 (06, 65, 50)
-    if pick4_g and len(pick4_g) == 4:
-        p4_corridos = [pick4_g[0:2], pick4_g[1:3], pick4_g[2:4]]
-        for c in p4_corridos:
-            if c and c not in corridos_ganadores:
-                corridos_ganadores.append(c)
+    ganadores_base = [x for x in [fijo_g, corr1_g, corr2_g, pick2_g, pf_g] if x]
 
     def _mult(default):
         try:
             from roles.utils import get_dosis_gestor
-            m = get_dosis_gestor(
-                jugada.destinatario, jugada.sorteo,
-                jugada.forma_juego, jugada.forma_pago,
-            )
+            m = get_dosis_gestor(jugada.destinatario, jugada.sorteo, jugada.forma_juego, jugada.forma_pago)
             if m and float(m) > 0:
                 return int(float(m))
         except Exception:
             pass
         return default
 
-    # 1. FIJO
     if forma == 'fijo':
-        if num_jugado == fijo_g:
-            return True, _mult(80)
+        if num_jugado == fijo_g: return True, _mult(80)
         return False, 0
 
-    # 2. CORRIDOS
     if forma in ('corridos', 'corrido'):
-        # Gana si está en los corridos (del JSON o del Pick4)
-        if num_jugado in corridos_ganadores:
-            return True, _mult(60)
-        # Si salió 1ro (fijo), solo gana si hay un Fijo en la misma boleta
-        if num_jugado == fijo_g:
-            tiene_fijo = False
-            if jugada.boleta_id:
-                from jugadas.models import Jugada as _J
-                tiene_fijo = _J.objects.filter(
-                    boleta_id=jugada.boleta_id,
-                    numero=num_jugado,
-                    forma_juego__nombre__icontains='fijo',
-                ).exclude(id=jugada.id).exists()
-            if tiene_fijo:
-                return True, _mult(60)
+        if num_jugado in (corr1_g, corr2_g): return True, _mult(60)
+        return False, 0
+
+    if forma == 'pf':
+        if num_jugado == pf_g: return True, _mult(60)
+        return False, 0
+
+    if forma in ('parlet', 'candado'):
+        if 'x' in num_jugado.lower():
+            partes = [p.strip() for p in num_jugado.replace('X', 'x').split('x', 1)]
+            if len(partes) == 2:
+                p1, p2 = partes
+                par_norm = f"{min(p1, p2)}x{max(p1, p2)}"
+                if resultado.parlet:
+                    for par_g in str(resultado.parlet).replace('  ', ' ').split():
+                        if 'x' in par_g:
+                            pg1, pg2 = [p.strip() for p in par_g.split('x', 1)]
+                            if f"{min(pg1, pg2)}x{max(pg1, pg2)}" == par_norm:
+                                return True, _mult(60)
+                if p1 in ganadores_base and p2 in ganadores_base:
+                    return True, _mult(60)
+        return False, 0
+
+    if forma in ('pick2', 'pick 2'):
+        if num_jugado == pick2_g: return True, _mult(60)
+        return False, 0
+    if forma in ('pick3', 'pick 3'):
+        if num_jugado == pick3_g: return True, _mult(500)
+        return False, 0
+    if forma in ('pick4', 'pick 4'):
+        if num_jugado == pick4_g: return True, _mult(5000)
+        return False, 0
+    if forma in ('pick5', 'pick 5'):
+        if num_jugado == pick5_g: return True, _mult(20000)
+        return False, 0
+
+    if 'centena' in forma:
+        if num_jugado in (cent1_g, cent2_g): return True, _mult(60)
+        return False, 0
+
+    if forma in ('posicion', 'posición'):
+        pos = None
+        if jugada.metadata:
+            pos = jugada.metadata.get('posicion') or (jugada.metadata.get('original') or {}).get('posicion')
+        try: pos_int = int(pos) if pos else 1
+        except (ValueError, TypeError): pos_int = 1
+        posiciones = [fijo_g, corr1_g, corr2_g]
+        if 1 <= pos_int <= 3:
+            if num_jugado == posiciones[pos_int - 1]:
+                return True, _mult(80 if pos_int == 1 else 60)
+        return False, 0
+
+    if forma == 'tripleta':
+        nums_j = set(num_jugado.split())
+        nums_g = set([fijo_g, corr1_g, corr2_g])
+        nums_g.discard('')
+        if len(nums_j) == 3 and nums_j == nums_g:
+            return True, _mult(500)
+        return False, 0
+
+    if 'vs' in forma:
+        lista_vs = ''
+        if 'vspf' in forma: lista_vs = resultado.vspf
+        elif 'vspick2' in forma: lista_vs = resultado.vspick2
+        elif 'pick2vspf' in forma: lista_vs = resultado.pick2vspf
+        elif 'vs100' in forma: lista_vs = resultado.vs100
+        if lista_vs and 'x' in num_jugado:
+            partes = sorted(num_jugado.split('x', 1))
+            num_norm = f"{partes[0]}x{partes[1]}"
+            for par_g in str(lista_vs).replace('  ', ' ').split():
+                if 'x' in par_g:
+                    pg = sorted(par_g.split('x', 1))
+                    if f"{pg[0]}x{pg[1]}" == num_norm:
+                        return True, _mult(60)
         return False, 0
 
     return False, 0
-
 
 
 def _superparlet_evaluar(jugada, resultado_A, resultado_B):
@@ -1506,8 +1556,15 @@ def mis_premios(request):
     return render(request, 'resultados/mis_premios.html', context)
 
 @login_required
+@transaction.atomic
 def solicitar_cobro(request, premio_id):
-    premio = get_object_or_404(Premio, id=premio_id, jugada__usuario=request.user)
+    # Bloquea el registro durante el cobro: dos POST simultáneos no pueden
+    # acreditar el mismo premio. La operación completa revierte si falla un paso.
+    premio = get_object_or_404(
+        Premio.objects.select_for_update(),
+        id=premio_id,
+        jugada__usuario=request.user,
+    )
 
     if premio.cobrado or premio.estado == 'pagado':
         messages.info(
@@ -1898,38 +1955,28 @@ def api_sorteos_disponibles(request):
     except ValueError:
         return JsonResponse({'error': 'Fecha inválida'}, status=400)
 
-    CUBA_TZ = ZoneInfo('America/Havana')
-    ahora_local = datetime.now(CUBA_TZ)
-    hoy = ahora_local.date()
-    hora_actual = ahora_local.time()
+    from sorteos.utils import get_datetime_salida_cuba, fecha_operativa_actual, _tz_cuba
+    ahora_utc = timezone.now()
+    ahora_cuba = ahora_utc.astimezone(_tz_cuba(ahora_utc))
+    hoy_operativo = fecha_operativa_actual(ahora_utc)
 
     ids_con_resultado = Resultado.objects.filter(fecha=fecha).values_list('sorteo_id', flat=True)
-
-    base_qs = Sorteo.objects.filter(
-        activo=True,
-    ).exclude(id__in=ids_con_resultado).order_by('nombre')
+    base_qs = Sorteo.objects.filter(activo=True).exclude(id__in=ids_con_resultado).order_by('nombre')
 
     sorteos_filtrados = []
     for s in base_qs:
-        hora_salida = get_hora_salida(s, fecha)
-        if not hora_salida:
+        salida = get_datetime_salida_cuba(s, fecha)
+        if not salida:
             continue
-
-        if fecha < hoy:
-            sorteos_filtrados.append((s, hora_salida))
-        elif fecha == hoy:
-            if hora_salida <= hora_actual:
-                sorteos_filtrados.append((s, hora_salida))
+        if fecha < hoy_operativo or (fecha == hoy_operativo and salida <= ahora_cuba):
+            sorteos_filtrados.append((s, salida))
 
     sorteos_filtrados.sort(key=lambda x: x[1])
-
-    data = []
-    for s, hora in sorteos_filtrados:
-        data.append({
-            'id': s.id,
-            'nombre': s.nombre,
-            'hora_salida': hora.strftime('%H:%M'),
-        })
+    data = [{
+        'id': s.id,
+        'nombre': s.nombre,
+        'hora_salida': salida.strftime('%H:%M'),
+    } for s, salida in sorteos_filtrados]
 
     return JsonResponse(data, safe=False)
 
@@ -2333,21 +2380,8 @@ def _fmt_m(v):
     return f"{d:,.2f}"
 
 def _hora_salida_hoy(sorteo, hoy=None):
-    from datetime import time as _time
-    if hoy is None:
-        hoy = timezone.localdate()
-    if not sorteo.horarios:
-        return getattr(sorteo, 'hora_salida', None)
-    dia_es = ['lunes','martes','miercoles','jueves','viernes','sabado','domingo'][hoy.weekday()]
-    temp = 'verano' if es_verano_cuba(hoy) else 'invierno'
-    try:
-        hora_str = (sorteo.horarios or {}).get(temp, {}).get(dia_es)
-        if hora_str:
-            hh, mm = hora_str.split(':')
-            return _time(int(hh), int(mm))
-    except Exception:
-        pass
-    return None
+    from sorteos.utils import get_hora_salida, fecha_operativa_actual
+    return get_hora_salida(sorteo, hoy or fecha_operativa_actual())
 
 
 @login_required
@@ -2393,7 +2427,8 @@ def api_premios_todos(request):
     # FIX_FECHA_HOY_V1: default de hoy si no vienen fechas
     if not fdesde and not fhasta:
         from django.utils import timezone as _tz_fix3
-        _hoy_fix3 = _tz_fix3.localdate()
+        from sorteos.utils import fecha_operativa_actual
+        _hoy_fix3 = fecha_operativa_actual()
         fdesde = _hoy_fix3.strftime('%Y-%m-%d')
         fhasta = _hoy_fix3.strftime('%Y-%m-%d')
 
@@ -2403,7 +2438,8 @@ def api_premios_todos(request):
     if estado == 'pendiente': premios = premios.filter(cobrado=False)
     elif estado == 'cobrado': premios = premios.filter(cobrado=True)
 
-    hoy = timezone.localdate()
+    from sorteos.utils import fecha_operativa_actual
+    hoy = fecha_operativa_actual()
     if not periodo and not fdesde and not fhasta:
         periodo = 'hoy'
 
