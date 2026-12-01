@@ -242,7 +242,9 @@ def jugada_es_ganadora(jugada, resultado):
     if not jugada.forma_juego:
         return False, 0
 
-    forma = (jugada.forma_juego.nombre or '').lower().strip()
+    forma_raw = (jugada.forma_juego.nombre or '').lower().strip()
+    # Normalizar: quitar espacios, guiones, puntos para comparar variantes
+    forma = forma_raw.replace(' ', '').replace('-', '').replace('.', '').replace('_', '')
     num_jugado = str(jugada.numero or '').strip().upper()
 
     def _n(v):
@@ -342,13 +344,14 @@ def jugada_es_ganadora(jugada, resultado):
         elif 'vspick2' in forma: lista_vs = resultado.vspick2
         elif 'pick2vspf' in forma: lista_vs = resultado.pick2vspf
         elif 'vs100' in forma: lista_vs = resultado.vs100
-        if lista_vs and 'x' in num_jugado:
-            partes = sorted(num_jugado.split('x', 1))
-            num_norm = f"{partes[0]}x{partes[1]}"
+        if lista_vs and 'x' in num_jugado.lower():
+            partes = sorted(num_jugado.replace('X', 'x').split('x', 1))
+            num_norm = f"{min(partes[0], partes[1])}x{max(partes[0], partes[1])}"
             for par_g in str(lista_vs).replace('  ', ' ').split():
-                if 'x' in par_g:
-                    pg = sorted(par_g.split('x', 1))
-                    if f"{pg[0]}x{pg[1]}" == num_norm:
+                if 'x' in par_g.lower():
+                    pg = sorted(par_g.replace('X', 'x').split('x', 1))
+                    pg_norm = f"{min(pg[0], pg[1])}x{max(pg[0], pg[1])}"
+                    if pg_norm == num_norm:
                         return True, _mult(60)
         return False, 0
 
