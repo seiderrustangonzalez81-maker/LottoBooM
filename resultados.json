@@ -70,5 +70,15 @@
     ],
     "fecha": "2026-12-01",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "58",
+      "29",
+      "05"
+    ],
+    "fecha": "2026-12-01",
+    "fuente": "enloteria"
   }
 ]
