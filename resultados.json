@@ -194,5 +194,29 @@
     "fijo": "80",
     "corrido_1": "55",
     "corrido_2": "74"
+  },
+  {
+    "sorteo_nombre": "Texas 1:20 PM",
+    "fecha": "2026-12-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "337",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "37",
+    "corrido_1": "",
+    "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Tennessee 1:20 PM",
+    "fecha": "2026-12-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "291",
+    "pick4": "5193",
+    "pick5": "",
+    "fijo": "91",
+    "corrido_1": "51",
+    "corrido_2": "93"
   }
 ]
