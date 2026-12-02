@@ -416,5 +416,25 @@
     ],
     "fecha": "2026-12-01",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "61",
+      "02",
+      "24"
+    ],
+    "fecha": "2026-12-01",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Nacional Noche",
+    "numeros": [
+      "77",
+      "80",
+      "87"
+    ],
+    "fecha": "2026-12-01",
+    "fuente": "enloteria"
   }
 ]
