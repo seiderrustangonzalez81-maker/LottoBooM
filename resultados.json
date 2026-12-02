@@ -468,5 +468,27 @@
     "fijo": "13",
     "corrido_1": "71",
     "corrido_2": "04"
+  },
+  {
+    "sorteo_nombre": "New York Noche",
+    "numeros": [
+      "69",
+      "19",
+      "53"
+    ],
+    "fecha": "2026-12-01",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "New York 10:30 PM",
+    "fecha": "2026-12-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "069",
+    "pick4": "1953",
+    "pick5": "",
+    "fijo": "69",
+    "corrido_1": "19",
+    "corrido_2": "53"
   }
 ]
