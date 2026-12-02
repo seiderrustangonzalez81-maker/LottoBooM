@@ -339,10 +339,20 @@
     "fuente": "lotteryusa",
     "pick2": "",
     "pick3": "861",
-    "pick4": "",
+    "pick4": "0977",
     "pick5": "",
     "fijo": "61",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "09",
+    "corrido_2": "77"
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "58",
+      "95",
+      "29"
+    ],
+    "fecha": "2026-12-01",
+    "fuente": "enloteria"
   }
 ]
