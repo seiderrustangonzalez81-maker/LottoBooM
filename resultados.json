@@ -100,5 +100,15 @@
     ],
     "fecha": "2026-12-02",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Primera",
+    "numeros": [
+      "34",
+      "74",
+      "49"
+    ],
+    "fecha": "2026-12-02",
+    "fuente": "enloteria"
   }
 ]
