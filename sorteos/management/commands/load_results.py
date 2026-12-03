@@ -35,7 +35,7 @@ MAPEO_NOMBRES = {
     "Real": "Real", "Real Noche": "Real Noche",
 
     # USA - LotteryUSA (Fuente Oficial)
-    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 AM",
+    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM",
     "Florida 1:35 PM": "Florida 1:35 PM", "Florida 9:45 PM": "Florida 9:50 PM",
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
     "New Jersey 12:50 PM": "New Jersey 12:50 PM", "New Jersey 10:57 PM": "New Jersey 10:50 PM",
