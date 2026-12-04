@@ -140,5 +140,15 @@
     ],
     "fecha": "2026-12-04",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 1PM",
+    "numeros": [
+      "98",
+      "55",
+      "63"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
   }
 ]
