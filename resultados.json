@@ -240,5 +240,25 @@
     ],
     "fecha": "2026-12-04",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Loteka Tarde",
+    "numeros": [
+      "91",
+      "87",
+      "20"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 3PM",
+    "numeros": [
+      "34",
+      "50",
+      "34"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
   }
 ]
