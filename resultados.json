@@ -436,5 +436,25 @@
     ],
     "fecha": "2026-12-03",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "05",
+      "45",
+      "32"
+    ],
+    "fecha": "2026-12-03",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 9PM",
+    "numeros": [
+      "19",
+      "03",
+      "03"
+    ],
+    "fecha": "2026-12-03",
+    "fuente": "enloteria"
   }
 ]
