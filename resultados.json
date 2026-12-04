@@ -532,5 +532,29 @@
     "fijo": "18",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "New Jersey 10:57 PM",
+    "fecha": "2026-12-03",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "694",
+    "pick4": "5506",
+    "pick5": "",
+    "fijo": "94",
+    "corrido_1": "55",
+    "corrido_2": "06"
+  },
+  {
+    "sorteo_nombre": "Georgia 11:34 PM",
+    "fecha": "2026-12-03",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "029",
+    "pick4": "7863",
+    "pick5": "",
+    "fijo": "29",
+    "corrido_1": "78",
+    "corrido_2": "63"
   }
 ]
