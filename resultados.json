@@ -456,5 +456,15 @@
     ],
     "fecha": "2026-12-03",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Nacional Noche",
+    "numeros": [
+      "72",
+      "39",
+      "63"
+    ],
+    "fecha": "2026-12-03",
+    "fuente": "enloteria"
   }
 ]
