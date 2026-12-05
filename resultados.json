@@ -194,5 +194,17 @@
     "fijo": "01",
     "corrido_1": "67",
     "corrido_2": "16"
+  },
+  {
+    "sorteo_nombre": "Tennessee 1:20 PM",
+    "fecha": "2026-12-05",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "095",
+    "pick4": "3724",
+    "pick5": "",
+    "fijo": "95",
+    "corrido_1": "37",
+    "corrido_2": "24"
   }
 ]
