@@ -218,5 +218,27 @@
     "fijo": "10",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Nacional Gana Más",
+    "numeros": [
+      "07",
+      "28",
+      "64"
+    ],
+    "fecha": "2026-12-05",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Florida 1:35 PM",
+    "fecha": "2026-12-05",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "345",
+    "pick4": "",
+    "pick5": "31458",
+    "fijo": "45",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
