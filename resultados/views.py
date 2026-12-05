@@ -667,10 +667,12 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
         premios_anteriores.delete()
 
+        # FIX_REPROCESAR_PERDEDORAS: incluir 'perdedora' para que se reevalúen
+        # cuando la función jugada_es_ganadora se corrige
         jugadas = Jugada.objects.filter(
             sorteo=resultado.sorteo,
             fecha_sorteo=resultado.fecha,
-            estado__in=['confirmada', 'pendiente', 'ganadora'],
+            estado__in=['confirmada', 'pendiente', 'ganadora', 'perdedora'],
         ).select_related('usuario', 'forma_pago', 'forma_juego')
 
         premios_generados = 0
