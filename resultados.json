@@ -206,5 +206,17 @@
     "fijo": "95",
     "corrido_1": "37",
     "corrido_2": "24"
+  },
+  {
+    "sorteo_nombre": "Texas 1:20 PM",
+    "fecha": "2026-12-05",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "310",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "10",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
