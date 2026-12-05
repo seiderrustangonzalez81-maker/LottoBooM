@@ -384,5 +384,17 @@
     ],
     "fecha": "2026-12-04",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Tennessee 6:30 PM",
+    "fecha": "2026-12-04",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "966",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "66",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
