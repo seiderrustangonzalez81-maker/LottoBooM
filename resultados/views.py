@@ -297,8 +297,6 @@ def jugada_es_ganadora(jugada, resultado):
                             pg1, pg2 = [p.strip() for p in par_g.split('x', 1)]
                             if f"{min(pg1, pg2)}x{max(pg1, pg2)}" == par_norm:
                                 return True, _mult(60)
-                if p1 in ganadores_base and p2 in ganadores_base:
-                    return True, _mult(60)
         return False, 0
 
     if forma in ('pick2', 'pick 2'):
@@ -340,9 +338,9 @@ def jugada_es_ganadora(jugada, resultado):
 
     if 'vs' in forma:
         lista_vs = ''
-        if 'vspf' in forma: lista_vs = resultado.vspf
+        if 'pick2vspf' in forma: lista_vs = resultado.pick2vspf
         elif 'vspick2' in forma: lista_vs = resultado.vspick2
-        elif 'pick2vspf' in forma: lista_vs = resultado.pick2vspf
+        elif 'vspf' in forma: lista_vs = resultado.vspf
         elif 'vs100' in forma: lista_vs = resultado.vs100
         if lista_vs and 'x' in num_jugado.lower():
             partes = sorted(num_jugado.replace('X', 'x').split('x', 1))
@@ -416,7 +414,7 @@ def _split_lista(valor):
     return [p.strip() for p in _re.split(r'[\s,;]+', str(valor)) if p.strip()]
 
 
-def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resultado=False):
+def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resultado=False, forzar_reprocesamiento=False):
     sorteo = datos['sorteo']
     fecha = datos['fecha']
     hora = datos['hora']
@@ -467,7 +465,7 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
             raise ValueError(f"Ya existe un resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
     else:
         # BLINDAJE ANTI-BUCLE: Si los números no han cambiado, no hacemos nada.
-        if (resultado_existente.pick2 == pick2 and
+        if not forzar_reprocesamiento and (resultado_existente.pick2 == pick2 and
             resultado_existente.pick3 == pick3 and
             resultado_existente.pick4 == pick4 and
             resultado_existente.pick5 == pick5 and
@@ -1015,28 +1013,6 @@ def crear_resultado(request):
             })
 
 def resultados_view(request):
-    from jugadas.views import _intentar_actualizar_loteria
-    _intentar_actualizar_loteria()
-    # --- INICIO ACTUALIZACIÓN DINÁMICA ---
-    def actualizar_en_segundo_plano():
-        try:
-            call_command('load_results')
-        except Exception as e:
-            logger.error(f"Error en actualización dinámica: {e}")
-
-    archivo_lock = '/tmp/ultima_actualizacion_loteria.txt'
-    necesita_actualizar = True
-
-    if os.path.exists(archivo_lock):
-        ultima_mod = os.path.getmtime(archivo_lock)
-        if timezone.now().timestamp() - ultima_mod < 300:
-            necesita_actualizar = False
-
-    if necesita_actualizar:
-        with open(archivo_lock, 'w') as f:
-            f.write(str(timezone.now()))
-        # threading.Thread(target=actualizar_en_segundo_plano).start()
-    # --- FIN ACTUALIZACIÓN DINÁMICA ---
 
     resultados = Resultado.objects.all().select_related('sorteo').order_by('-fecha', '-sorteo__hora_salida', '-hora')
 
@@ -1651,23 +1627,7 @@ def todos_los_ganadores(request):
     es_comercial = _es_comercial(user)
     es_cliente = not (es_superadmin or es_banco or es_comercial)
 
-    try:
-        from resultados.reconciliacion import reconciliar_premio_jugada
-        from resultados.models import Resultado
-        from jugadas.models import Jugada
-        _hoy = timezone.localdate()
-        _hace7 = _hoy - __import__('datetime').timedelta(days=7)
-        _q = Jugada.objects.filter(
-            fecha_sorteo__gte=_hace7,
-            estado__in=['confirmada', 'pendiente'],
-        ).exclude(estado='ganadora')[:300]
-        for _j in _q:
-            _r = Resultado.objects.filter(sorteo_id=_j.sorteo_id, fecha=_j.fecha_sorteo).first()
-            if _r:
-                reconciliar_premio_jugada(_j, resultado=_r, usuario_sistema=user)
-    except Exception as _e:
-        logger.warning(f'Reconciliacion en vista: {_e}')
-
+    # La consulta de ganadores no debe ejecutar operaciones financieras.
     premios = Premio.objects.select_related(
         'jugada', 'jugada__sorteo', 'jugada__usuario',
         'jugada__forma_juego', 'jugada__forma_pago',

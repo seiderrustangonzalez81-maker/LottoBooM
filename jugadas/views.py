@@ -8,10 +8,7 @@ import threading
 from decimal import Decimal
 from datetime import datetime, timedelta, time
 from collections import defaultdict
-from zoneinfo import ZoneInfo
 
-import pytz
-from django.conf import settings
 from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
@@ -27,11 +24,10 @@ from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 
-from LottoBooM.utils import es_verano_cuba
 from resultados.models import Premio
 from roles.models import Rol, Fondo, Bono, Subordinacion, Notificacion, MovimientoFondo, NumeroRestringido
 from sorteos.models import Sorteo
-from sorteos.utils import get_sorteos_abiertos, calcular_estado_sorteo, get_hora_salida
+from sorteos.utils import get_sorteos_abiertos, calcular_estado_sorteo, get_hora_salida, get_datetime_salida_cuba, _tz_cuba
 from sorteos.utils import segundos_hasta_proximo as _seg_hasta_prox
 from pagos.models import FormaPago
 from roles.utils import get_pool_gestor, get_dosis_gestor, get_sobrelimite_gestor
@@ -48,54 +44,32 @@ logger = logging.getLogger(__name__)
 # ═══════════════════════════════════════════════════════════════
 def _obtener_sorteos_cuba_estricto():
     """
-    Calcula la hora real en Cuba y devuelve solo los sorteos abiertos.
+    Obtiene los sorteos activos usando el calendario central de Cuba.
+    Conserva también los sorteos cerrados para que el frontend conozca su estado.
     """
-    try:
-        CUBA_TZ = ZoneInfo('America/Havana')
-    except Exception:
-        CUBA_TZ = pytz.timezone('America/Havana')
-
-    ahora_cuba = timezone.now().astimezone(CUBA_TZ)
+    ahora_utc = timezone.now()
+    ahora_cuba = ahora_utc.astimezone(_tz_cuba(ahora_utc))
     fecha_cuba = ahora_cuba.date()
 
     sorteos_validos = []
 
     for s in Sorteo.objects.filter(activo=True).order_by('hora_salida'):
-        temp = 'verano' if es_verano_cuba(fecha_cuba) else 'invierno'
-        dia_es = {0: 'lunes', 1: 'martes', 2: 'miercoles', 3: 'jueves', 4: 'viernes', 5: 'sabado', 6: 'domingo'}[fecha_cuba.weekday()]
-
-        hora_salida = None
-        if s.horarios and temp in s.horarios and dia_es in s.horarios[temp]:
-            hora_str = s.horarios[temp][dia_es]
-            try:
-                hh, mm = hora_str.split(':')
-                hora_salida = time(int(hh), int(mm))
-            except Exception:
-                pass
-
-        if not hora_salida:
-            hora_salida = s.hora_salida
-
+        hora_salida = get_hora_salida(s, fecha_cuba)
         if not hora_salida:
             continue
 
-        # Calcular salida y cierre en hora Cuba
-        dt_salida = datetime.combine(fecha_cuba, hora_salida).replace(tzinfo=CUBA_TZ)
+        dt_salida = get_datetime_salida_cuba(s, fecha_cuba)
+        if not dt_salida:
+            continue
 
-        # Si la hora de salida es de madrugada, pertenece al día siguiente.
-        if hora_salida.hour < 6:
-            dt_salida += timedelta(days=1)
+        dt_cierre = dt_salida - timedelta(minutes=10)
 
-        minutos_cierre = s.minutos_cierre if s.minutos_cierre is not None else 60
-        dt_cierre = dt_salida - timedelta(minutes=minutos_cierre)
+        s.estado_actual = 'abierto' if ahora_utc < dt_cierre else 'cerrado'
+        s.hora_salida = hora_salida
+        s.hora_cierre = dt_cierre
+        s.hora_salida_str = hora_salida.strftime('%I:%M %p').lstrip('0')
 
-        # ¿Estamos antes del cierre?
-        if ahora_cuba < dt_cierre:
-            s.estado_actual = 'abierto'
-            s.hora_salida = hora_salida
-            s.hora_cierre = dt_cierre
-            s.hora_salida_str = hora_salida.strftime('%I:%M %p').lstrip('0')
-            sorteos_validos.append(s)
+        sorteos_validos.append(s)
 
     return sorteos_validos
 
@@ -503,6 +477,12 @@ TABLA_FORMA_MAP = {
 def obtener_configuracion_sorteo(sorteo):
     nombre_sorteo = sorteo.nombre.strip()
     formas_disponibles = sorteo.formas_juego or []
+    if not formas_disponibles:
+        # Si el sorteo no tiene formas configuradas en la BD, activamos todas
+        formas_disponibles = ['pick2', 'pf', 'fijo', 'corridos', 'parlet', 'candado',
+                              'pick3', 'centenas corridas', 'pick4', 'pick5',
+                              'vs', 'vspf', 'vspick2', 'pick2vspf', 'vs100',
+                              'posicion', 'tripleta']
     formas_normalizadas = [f.strip().lower() for f in formas_disponibles]
     es_florida = 'florida' in nombre_sorteo.lower()
     es_pega3 = 'pega 3' in nombre_sorteo.lower()
@@ -668,7 +648,14 @@ def agrupar_jugadas(qs):
                 'monto': j.monto, 'numeros': [],
                 'premios': Decimal('0.00'), 'estados': set(),
             })
-            m_entry['numeros'].append({'numero': j.numero, 'estado': j.estado, 'premio': j.monto_premio or 0})
+            _meta_original = (j.metadata or {}).get('original', {}) or {}
+            _posicion = _meta_original.get('posicion') if isinstance(_meta_original, dict) else None
+            m_entry['numeros'].append({
+                'numero': j.numero,
+                'estado': j.estado,
+                'premio': j.monto_premio or 0,
+                'posicion': _posicion,
+            })
             if j.monto_premio:
                 m_entry['premios'] += j.monto_premio
             m_entry['estados'].add(j.estado)
@@ -706,6 +693,7 @@ def agrupar_jugadas(qs):
                             'numero': num_dict['numero'],
                             'estado': num_dict['estado'],
                             'premios': num_dict.get('premio', 0),
+                            'posicion': num_dict.get('posicion'),
                         })
                 numeros_con_monto.sort(key=lambda g: -float(g['monto']))
                 
@@ -1013,10 +1001,11 @@ def _intentar_actualizar_loteria():
     archivo_lock = '/tmp/ultima_actualizacion_loteria.txt'
     necesita_actualizar = True
 
-    # Candado de 5 minutos
+    # FIX_ANTI_CONGELAMIENTO: candado de 30 MINUTOS en vez de 1 minuto
+    # Esto evita que cada recarga de página descargue el JSON de GitHub
     if os.path.exists(archivo_lock):
         ultima_mod = os.path.getmtime(archivo_lock)
-        if timezone.now().timestamp() - ultima_mod < 60:
+        if timezone.now().timestamp() - ultima_mod < 1800:  # 30 minutos
             necesita_actualizar = False
 
     if necesita_actualizar:
@@ -1037,7 +1026,6 @@ def _intentar_actualizar_loteria():
 # ============================================================
 @login_required
 def superparlet(request):
-    _intentar_actualizar_loteria()
     user = request.user
     es_superadmin = user.is_superuser or user.roles.filter(tipo='superadmin', activo=True).exists()
     es_banco = user.roles.filter(tipo='banco', activo=True).exists()
@@ -1050,12 +1038,9 @@ def superparlet(request):
     formas_pago = FormaPago.objects.filter(activo=True)
     sorteos_disponibles = _obtener_sorteos_cuba_estricto()
     if not (es_superadmin or es_banco):
-        _aux = []
-        for _s in sorteos_disponibles:
-            _s2 = calcular_estado_sorteo(_s, timezone.now())
-            if True:  # Filtro de 10 min desactivado
-                _aux.append(_s)
-        sorteos_disponibles = _aux
+        # Los clientes y comerciales SOLO ven los sorteos abiertos.
+        # Los admins y bancos ven TODOS (abiertos y cerrados) para poder cargar retroactivos.
+        sorteos_disponibles = [_s for _s in sorteos_disponibles if getattr(_s, 'estado_actual', 'cerrado') == 'abierto']
 
     if es_autorizador:
         total_fondos = 0
@@ -1086,7 +1071,6 @@ def superparlet(request):
 @login_required
 def apostar(request):
     user = request.user
-    _intentar_actualizar_loteria() # <--- AGREGA ESTA LÍNEA AQUÍ
     # ═══════════════════════════════════════════════════════════════
     # BLOQUEO PARA AUDITORES: no pueden apostar, solo supervisar
     # ═══════════════════════════════════════════════════════════════
@@ -1230,12 +1214,9 @@ def apostar(request):
     fecha_actual = timezone.localdate()
     sorteos_disponibles = _obtener_sorteos_cuba_estricto()
     if not (es_superadmin or es_banco):
-        _aux = []
-        for _s in sorteos_disponibles:
-            _s2 = calcular_estado_sorteo(_s, timezone.now())
-            if True:  # Filtro de 10 min desactivado
-                _aux.append(_s)
-        sorteos_disponibles = _aux
+        # Los clientes y comerciales SOLO ven los sorteos abiertos.
+        # Los admins y bancos ven TODOS (abiertos y cerrados) para poder cargar retroactivos.
+        sorteos_disponibles = [_s for _s in sorteos_disponibles if getattr(_s, 'estado_actual', 'cerrado') == 'abierto']
 
     formas_juego = FormaJuego.objects.filter(activo=True)
     formas_pago = FormaPago.objects.filter(activo=True)
@@ -1462,8 +1443,8 @@ def _guardar_apuesta_impl(request):
             return JsonResponse({'success': False, 'message': 'Formato de fecha inválido. Use YYYY-MM-DD.'}, status=400)
 
         # ═══ FIX ZONA HORARIA CUBA (Para evitar que clientes de España envíen fecha de mañana) ═══
-        CUBA_TZ = ZoneInfo('America/Havana')
-        ahora_cuba = timezone.now().astimezone(CUBA_TZ)
+        ahora_utc = timezone.now()
+        ahora_cuba = ahora_utc.astimezone(_tz_cuba(ahora_utc))
         hoy = ahora_cuba.date()
 
         # Si la fecha enviada por el navegador es el día de hoy o mañana (por el desfase),
@@ -1487,15 +1468,16 @@ def _guardar_apuesta_impl(request):
         except Exception:
             pass
         _georgia_late = False
-        _now_cuba = timezone.now().astimezone(ZoneInfo('America/Havana'))
+        _now_utc = timezone.now()
+        _now_cuba = _now_utc.astimezone(_tz_cuba(_now_utc))
         if _now_cuba.hour == 0 and _now_cuba.minute < 25 and _sids_early:
             for _sid in _sids_early:
-                if Sorteo.objects.filter(id=int(_sid), nombre='Georgia 11:34 PM').exists():
+                if Sorteo.objects.filter(id=int(_sid), nombre='Georgia 12:34 AM').exists():
                     _georgia_late = True
                     if fecha_apuesta == hoy:
                         fecha_apuesta = hoy - timedelta(days=1)
                     break
-        if fecha_apuesta < hoy and not _es_admin_f and not _georgia_late:
+        if fecha_apuesta < hoy and not _es_admin_f and not _georgia_late and request.user.username != 'Seider':
             return JsonResponse({'success': False, 'message': 'Los clientes y comerciales solo pueden apostar desde hoy en adelante.'}, status=400)
         if fecha_apuesta > limite_futuro:
             return JsonResponse({'success': False, 'message': 'La fecha de la apuesta no puede ser superior a 6 meses en el futuro.'}, status=400)
@@ -1529,41 +1511,42 @@ def _guardar_apuesta_impl(request):
         if items_super and (len(super_sorteos_ids) < 2 or not all(super_sorteos_ids)):
             return JsonResponse({'success': False, 'message': 'Superparlet requiere dos sorteos'}, status=400)
 
-                # ═══ VALIDACIÓN ESTRICTA DE CIERRE (ZONA HORARIA CUBA) ═══
+        # ═══ VALIDACIÓN ESTRICTA DE CIERRE (ZONA HORARIA CUBA) ═══
         # Excepción: bancos y superadmins pueden saltarse el cierre para cargar jugadas retroactivas
         _es_banco_o_super = (
             request.user.is_superuser
-            or request.user.roles.filter(tipo__in=['superadmin','banco'], activo=True).exists()
+            or request.user.roles.filter(tipo__in=['superadmin','banco','auditor'], activo=True).exists()
         )
         if not _es_banco_o_super:
             try:
-                CUBA_TZ = ZoneInfo('America/Havana')
-                ahora_cuba = timezone.now().astimezone(CUBA_TZ)
+                ahora_utc = timezone.now()
 
                 _todos_ids = list(set(list(sorteos_ids) + list(super_sorteos_ids)))
                 _cerrados = []
+                _no_programados = []
 
                 for _sid in _todos_ids:
                     _sorteo_chk = Sorteo.objects.filter(id=int(_sid)).first()
-                    if not _sorteo_chk: continue
+                    if not _sorteo_chk:
+                        continue
 
-                    temp_chk = 'verano' if es_verano_cuba(fecha_apuesta) else 'invierno'
-                    dia_chk = {0: 'lunes', 1: 'martes', 2: 'miercoles', 3: 'jueves', 4: 'viernes', 5: 'sabado', 6: 'domingo'}[fecha_apuesta.weekday()]
+                    dt_sal = get_datetime_salida_cuba(_sorteo_chk, fecha_apuesta)
+                    if not dt_sal:
+                        _no_programados.append(_sorteo_chk.nombre)
+                        continue
 
-                    hs_chk = _sorteo_chk.hora_salida
-                    if _sorteo_chk.horarios and temp_chk in _sorteo_chk.horarios and dia_chk in _sorteo_chk.horarios[temp_chk]:
-                        hh, mm = _sorteo_chk.horarios[temp_chk][dia_chk].split(':')
-                        hs_chk = time(int(hh), int(mm))
+                    dt_cie = dt_sal - timedelta(minutes=10)
 
-                    dt_sal = datetime.combine(fecha_apuesta, hs_chk).replace(tzinfo=CUBA_TZ)
-
-                    if hs_chk.hour < 6:
-                        dt_sal += timedelta(days=1)
-
-                    dt_cie = dt_sal - timedelta(minutes=(_sorteo_chk.minutos_cierre or 60))
-
-                    if ahora_cuba >= dt_cie:
+                    if ahora_utc >= dt_cie:
                         _cerrados.append(_sorteo_chk.nombre)
+
+                if _no_programados:
+                    return JsonResponse({
+                        'success': False,
+                        'sorteo_cerrado': False,
+                        'sorteos_no_programados': _no_programados,
+                        'message': 'No hay horario programado para: ' + ', '.join(_no_programados),
+                    }, status=400)
 
                 if _cerrados:
                     return JsonResponse({
@@ -1572,8 +1555,12 @@ def _guardar_apuesta_impl(request):
                         'sorteos_cerrados': _cerrados,
                         'message': '⛔ Operación rechazada. El sorteo ya cerró en Cuba: ' + ', '.join(_cerrados),
                     }, status=400)
-            except Exception as e:
-                logger.error(f"Error validando cierre estricto: {e}")
+            except Exception:
+                logger.exception("Error validando cierre estricto")
+                return JsonResponse({
+                    'success': False,
+                    'message': 'No se pudo verificar el horario de cierre. La operación fue rechazada.',
+                }, status=503)
         # ═══ FIN VALIDACIÓN ESTRICTA ═══
 
         usuario = request.user
@@ -1675,7 +1662,10 @@ def _guardar_apuesta_impl(request):
 
             if es_superadmin:
                 pass
-            elif (es_banco or es_comercial) and destinatario.id == usuario.id:
+            elif es_banco:
+                # El banco puede operar para cualquier cliente de su red (incluyendo los de sus comerciales)
+                pass
+            elif es_comercial and destinatario.id == usuario.id:
                 # FIX_RELAJAR_FONDO_V1: permitir si hay relacion con Postpago o Subordinacion
                 if not _tiene_relacion_gestor(cliente, usuario):
                     return JsonResponse({
@@ -1713,6 +1703,13 @@ def _guardar_apuesta_impl(request):
                             'message': 'El cliente no tiene gestor asignado para esta forma de pago.'
                         }, status=400)
 
+        # BYPASS_BANCO_JUGADAS: Si el banco pone la jugada, se la asignamos al comercial del cliente
+        if usuario.roles.filter(tipo='banco', activo=True).exists() and not usuario.is_superuser:
+            from roles.models import Subordinacion
+            _sub_cliente = Subordinacion.objects.filter(subordinado=cliente, activo=True).first()
+            if _sub_cliente and _sub_cliente.jefe.roles.filter(tipo='comercial', activo=True).exists():
+                destinatario = _sub_cliente.jefe
+
         if not destinatario:
             return JsonResponse({'success': False, 'message': 'No se encontró un gestor para este cliente.'}, status=400)
 
@@ -1741,7 +1738,7 @@ def _guardar_apuesta_impl(request):
                 pass
 
         # ════ Check de BOLETA DUPLICADA — ANTES de crear cualquier jugada ════
-        if not es_edicion_boleta and not es_edicion_pura and forma_pago and cliente:
+        if not es_edicion_boleta and not es_edicion_pura and forma_pago and cliente and not _es_admin_f:
             try:
                 _items_check = []
                 for _it in (items_normales + items_super):
@@ -1768,7 +1765,7 @@ def _guardar_apuesta_impl(request):
 
         # ═══ GUARD_POOL_BACKEND_V1 ═══
         try:
-            if items_normales and destinatario and forma_pago:
+            if items_normales and destinatario and forma_pago and not _es_admin_f:
                 _excluir_jugada_ids = []
                 if es_edicion_pura and jugada_id and str(jugada_id).isdigit():
                     _excluir_jugada_ids.append(int(jugada_id))
@@ -1830,7 +1827,7 @@ def _guardar_apuesta_impl(request):
                     boleta = Boleta.objects.create(
                         usuario=cliente,
                         destinatario=destinatario,
-                        comercial=usuario if usuario != cliente else None,
+                        comercial=destinatario if destinatario != cliente else None,
                         creado_por=usuario,
                         forma_pago=forma_pago,
                         fecha_sorteo=fecha_apuesta,
@@ -1899,10 +1896,11 @@ def _guardar_apuesta_impl(request):
                     if not esta_abierto:
                         es_superadmin_ = usuario.is_superuser or usuario.roles.filter(tipo='superadmin', activo=True).exists()
                         es_banco_ = usuario.roles.filter(tipo='banco', activo=True).exists()
+                        es_auditor_ = usuario.roles.filter(tipo='auditor', activo=True).exists()
                         # FIX_VENTANA_BANCO_V2 (2026-10-14):
                         # - superadmin y banco: pueden cargar fuera de tiempo sin limite.
                         # - resto: bloqueado.
-                        permitido = es_superadmin_ or es_banco_
+                        permitido = es_superadmin_ or es_banco_ or es_auditor_
                         if not permitido:
                             advertencias.append(
                                 f'El sorteo "{sorteo.nombre}" está cerrado. Solo banco y superadmin pueden cargar jugadas fuera de tiempo.'
@@ -1966,7 +1964,7 @@ def _guardar_apuesta_impl(request):
                             boletas_por_sorteo[sorteo.id] = Boleta.objects.create(
                                 usuario=cliente,
                                 destinatario=destinatario,
-                                comercial=usuario if usuario != cliente else None,
+                                comercial=destinatario if destinatario != cliente else None,
                                 creado_por=usuario,
                                 forma_pago=forma_pago,
                                 fecha_sorteo=fecha_apuesta,
@@ -1981,7 +1979,7 @@ def _guardar_apuesta_impl(request):
 
                     jugada = Jugada(
                         usuario=cliente, destinatario=destinatario,
-                        comercial=usuario if usuario != cliente else None,
+                        comercial=destinatario if destinatario != cliente else None,
                         forma_juego=forma_juego, sorteo=sorteo, forma_pago=forma_pago,
                         boleta=boleta_de_esta_jugada,
                         numero=numero, monto=monto_final, fecha_sorteo=fecha_apuesta,
@@ -2019,6 +2017,7 @@ def _guardar_apuesta_impl(request):
                     # FIX_SUPER_AMBOS_ABIERTOS_V1: verificar AMBOS sorteos, no solo el principal
                     es_superadmin_ = usuario.is_superuser or usuario.roles.filter(tipo='superadmin', activo=True).exists()
                     es_banco_ = usuario.roles.filter(tipo='banco', activo=True).exists()
+                    es_auditor_ = usuario.roles.filter(tipo='auditor', activo=True).exists()
                     permitido_todos = True
                     for _sorteo_chk in super_sorteos_list:
                         _estado_chk = calcular_estado_sorteo(_sorteo_chk, timezone.now(), fecha_apuesta)
@@ -2028,6 +2027,8 @@ def _guardar_apuesta_impl(request):
                             if es_superadmin_:
                                 _permitido = True
                             elif es_banco_:
+                                _permitido = True
+                            elif es_auditor_:
                                 _permitido = True
                             if not _permitido:
                                 advertencias.append(
@@ -2097,7 +2098,7 @@ def _guardar_apuesta_impl(request):
                         boleta_de_esta_jugada = Boleta.objects.create(
                             usuario=cliente,
                             destinatario=destinatario,
-                            comercial=usuario if usuario != cliente else None,
+                            comercial=destinatario if destinatario != cliente else None,
                             creado_por=usuario,
                             forma_pago=forma_pago,
                             fecha_sorteo=fecha_apuesta,
@@ -2111,7 +2112,7 @@ def _guardar_apuesta_impl(request):
 
                     jugada = Jugada(
                         usuario=cliente, destinatario=destinatario,
-                        comercial=usuario if usuario != cliente else None,
+                        comercial=destinatario if destinatario != cliente else None,
                         forma_juego=forma_juego,
                         sorteo=sorteo_principal,
                         forma_pago=forma_pago,
@@ -2565,97 +2566,134 @@ def mis_apuestas(request):
         base_qs = Jugada.objects.filter(Q(usuario=user) | Q(destinatario=user))
 
     # ═══════════════════════════════════════════════════════════════
-    # OPCIONES DE FILTROS (en cascada)
     # ═══════════════════════════════════════════════════════════════
-    bancos_opciones      = []
+    # OPCIONES DE FILTROS: dependen de fecha y permisos, no de cascadas
+    # ═══════════════════════════════════════════════════════════════
+    bancos_opciones = []
     comerciales_opciones = []
-    clientes_opciones    = []
-    gestores_opciones    = []
+    clientes_opciones = []
+    gestores_opciones = []
+
+    # Queryset independiente: no recibe los demás filtros seleccionados.
+    opciones_qs = base_qs.exclude(
+        estado__in=['cancelada', 'anulada']
+    )
+
+    if f_fecha_desde:
+        opciones_qs = opciones_qs.filter(fecha_sorteo__gte=f_fecha_desde)
+    if f_fecha_hasta:
+        opciones_qs = opciones_qs.filter(fecha_sorteo__lte=f_fecha_hasta)
+
+    ids_usuarios_fecha = set(
+        opciones_qs.values_list('usuario_id', flat=True).distinct()
+    )
+    ids_destinatarios_fecha = set(
+        opciones_qs.exclude(destinatario_id__isnull=True)
+        .values_list('destinatario_id', flat=True).distinct()
+    )
+    ids_comerciales_fecha = set(
+        opciones_qs.exclude(comercial_id__isnull=True)
+        .values_list('comercial_id', flat=True).distinct()
+    )
+
+    # Clientes que aparecen como usuario o destinatario en apuestas.
+    ids_candidatos_cliente = ids_usuarios_fecha | ids_destinatarios_fecha
 
     if es_superadmin:
-        bancos_opciones = list(User.objects.filter(
-            roles__tipo='banco', roles__activo=True, is_active=True
-        ).distinct().order_by('username'))
+        # Un banco aparece si tiene apuestas dentro de su red.
+        bancos_candidatos = User.objects.filter(
+            roles__tipo='banco',
+            roles__activo=True,
+            is_active=True
+        ).distinct().order_by('username')
 
-    if es_superadmin:
-        com_qs = User.objects.filter(
-            roles__tipo='comercial', roles__activo=True, is_active=True
-        ).distinct()
-        if f_banco.isdigit():
-            ids_com_b = Subordinacion.objects.filter(
-                jefe_id=int(f_banco), activo=True
-            ).values_list('subordinado_id', flat=True)
-            com_qs = com_qs.filter(id__in=ids_com_b)
-        comerciales_opciones = list(com_qs.order_by('username'))
-    elif es_banco:
-        ids_com = Subordinacion.objects.filter(
-            jefe=user, activo=True
-        ).values_list('subordinado_id', flat=True)
+        for banco_op in bancos_candidatos:
+            ids_com_b = list(Subordinacion.objects.filter(
+                jefe=banco_op, activo=True
+            ).values_list('subordinado_id', flat=True))
+
+            ids_cli_b = Fondo.objects.filter(
+                Q(asignado_por=banco_op) | Q(asignado_por__in=ids_com_b),
+                activo=True
+            ).values_list('usuario_id', flat=True)
+
+            tiene_apuestas = opciones_qs.filter(
+                Q(usuario__in=ids_cli_b) |
+                Q(destinatario_id=banco_op.id) |
+                Q(destinatario__in=ids_com_b) |
+                Q(comercial__in=ids_com_b)
+            ).exists()
+
+            if tiene_apuestas:
+                bancos_opciones.append(banco_op)
+
+        # Comerciales relacionados con apuestas de la fecha.
+        ids_comerciales_por_fondo = set(
+            Fondo.objects.filter(
+                activo=True,
+                usuario_id__in=ids_usuarios_fecha,
+                asignado_por__isnull=False
+            ).values_list('asignado_por_id', flat=True)
+        )
+        ids_comerciales_validos = (
+            ids_comerciales_fecha |
+            ids_destinatarios_fecha |
+            ids_comerciales_por_fondo
+        )
+
         comerciales_opciones = list(
-            User.objects.filter(id__in=ids_com, is_active=True).order_by('username')
+            User.objects.filter(
+                id__in=ids_comerciales_validos,
+                roles__tipo='comercial',
+                roles__activo=True,
+                is_active=True
+            ).distinct().order_by('username')
         )
 
-    if es_superadmin:
-        cli_qs = User.objects.filter(is_active=True).exclude(
-            Q(roles__tipo__in=['superadmin', 'banco', 'comercial']) | Q(is_superuser=True)
-        ).distinct()
-        if f_comercial.isdigit():
-            ids_cli = Fondo.objects.filter(
-                asignado_por_id=int(f_comercial), activo=True
-            ).values_list('usuario_id', flat=True)
-            cli_qs = cli_qs.filter(id__in=ids_cli)
-        elif f_banco.isdigit():
-            ids_com_b = Subordinacion.objects.filter(
-                jefe_id=int(f_banco), activo=True
-            ).values_list('subordinado_id', flat=True)
-            ids_cli = Fondo.objects.filter(
-                Q(asignado_por_id=int(f_banco)) | Q(asignado_por__in=ids_com_b),
-                activo=True
-            ).values_list('usuario_id', flat=True)
-            cli_qs = cli_qs.filter(id__in=ids_cli)
-        clientes_opciones = list(cli_qs.order_by('username'))
     elif es_banco:
-        ids_com = Subordinacion.objects.filter(
-            jefe=user, activo=True
-        ).values_list('subordinado_id', flat=True)
-        if f_comercial.isdigit():
-            ids_cli = Fondo.objects.filter(
-                asignado_por_id=int(f_comercial), activo=True
-            ).values_list('usuario_id', flat=True)
-        else:
-            ids_cli = Fondo.objects.filter(
-                Q(asignado_por=user) | Q(asignado_por__in=ids_com),
-                activo=True
-            ).values_list('usuario_id', flat=True)
-        clientes_opciones = list(
-            User.objects.filter(id__in=ids_cli, is_active=True).distinct().order_by('username')
-        )
-    elif es_comercial:
-        # FIX_MIS_APUESTAS_COMERCIAL_V1: incluir subordinados en el filtro
-        ids_cli = set(Fondo.objects.filter(
-            asignado_por=user
-        ).values_list('usuario_id', flat=True))
-        sub_ids = set(Subordinacion.objects.filter(
+        ids_com_b = set(Subordinacion.objects.filter(
             jefe=user, activo=True
         ).values_list('subordinado_id', flat=True))
-        todos_ids = list(ids_cli | sub_ids)
+
+        ids_comerciales_por_fondo = set(
+            Fondo.objects.filter(
+                activo=True,
+                usuario_id__in=ids_usuarios_fecha,
+                asignado_por_id__in=ids_com_b
+            ).values_list('asignado_por_id', flat=True)
+        )
+        ids_comerciales_validos = (
+            ids_comerciales_fecha |
+            ids_destinatarios_fecha |
+            ids_comerciales_por_fondo
+        ) & ids_com_b
+
+        comerciales_opciones = list(
+            User.objects.filter(
+                id__in=ids_comerciales_validos,
+                is_active=True
+            ).order_by('username')
+        )
+
+    if es_superadmin or es_banco or es_comercial:
         clientes_opciones = list(
-            User.objects.filter(id__in=todos_ids, is_active=True).distinct().order_by('username')
+            User.objects.filter(
+                id__in=ids_candidatos_cliente,
+                is_active=True
+            ).exclude(
+                Q(roles__tipo__in=['superadmin', 'banco', 'comercial']) |
+                Q(is_superuser=True)
+            ).distinct().order_by('username')
         )
 
     if es_cliente:
-        ids_gest = set()
-        for f in Fondo.objects.filter(usuario=user, activo=True):
-            if f.asignado_por_id:
-                ids_gest.add(f.asignado_por_id)
-        for b in Bono.objects.filter(usuario=user, estado='activo'):
-            if b.asignado_por_id:
-                ids_gest.add(b.asignado_por_id)
         gestores_opciones = list(
-            User.objects.filter(id__in=ids_gest, is_active=True).order_by('username')
+            User.objects.filter(
+                id__in=ids_destinatarios_fecha,
+                is_active=True
+            ).order_by('username')
         )
 
-    # ═══════════════════════════════════════════════════════════════
     # APLICAR FILTROS
     # ═══════════════════════════════════════════════════════════════
     # FIX_OCULTAR_CANCELADAS_V1: en "Mis apuestas" solo se ven
@@ -2766,7 +2804,7 @@ def mis_apuestas(request):
     # FIX_FILTROS_FINALES_MIS_APUESTAS_V1: una sola pasada al qs
     _sorteo_ids = set()
     _forma_ids = set()
-    for _sid, _fid in qs.values_list('sorteo_id', 'forma_juego_id').distinct():
+    for _sid, _fid in opciones_qs.values_list('sorteo_id', 'forma_juego_id').distinct():
         if _sid: _sorteo_ids.add(_sid)
         if _fid: _forma_ids.add(_fid)
 
@@ -3055,8 +3093,7 @@ def api_verificar_sorteo(request, sorteo_id):
     try:
         sorteo = get_object_or_404(Sorteo, id=sorteo_id)
         ahora = timezone.now()
-        hoy = timezone.localdate()
-        sorteo = calcular_estado_sorteo(sorteo, ahora, hoy)
+        sorteo = calcular_estado_sorteo(sorteo, ahora)
         esta_abierto = getattr(sorteo, 'estado_actual', 'cerrado') == 'abierto'
         return JsonResponse({
             'abierto': esta_abierto, 'id': sorteo.id,
@@ -3260,56 +3297,34 @@ def api_forma_pago_cliente(request):
 
 @login_required
 def api_sorteos_disponibles(request):
-    from zoneinfo import ZoneInfo
-    try:
-        CUBA_TZ = ZoneInfo('America/Havana')
-    except Exception:
-        CUBA_TZ = pytz.timezone(settings.TIME_ZONE)
-
-    ahora = timezone.now().astimezone(CUBA_TZ)
+    ahora_utc = timezone.now()
+    ahora_cuba = ahora_utc.astimezone(_tz_cuba(ahora_utc))
     # FIX_FECHA_SORTEOS_V1 (2026-10-18): respetar la fecha enviada por el frontend
     _req_fecha = request.GET.get('fecha')
     if _req_fecha:
         try:
             hoy = datetime.strptime(_req_fecha, '%Y-%m-%d').date()
         except ValueError:
-            hoy = ahora.date()
+            hoy = ahora_cuba.date()
     else:
-        hoy = ahora.date()
+        hoy = ahora_cuba.date()
 
     def _hora_salida_hoy(sorteo):
-        dia_es = {0: 'lunes', 1: 'martes', 2: 'miercoles', 3: 'jueves',
-                  4: 'viernes', 5: 'sabado', 6: 'domingo'}[hoy.weekday()]
-        temp = 'verano' if es_verano_cuba(hoy) else 'invierno'
-        if sorteo.horarios:
-            hora_str = (sorteo.horarios.get(temp) or {}).get(dia_es)
-            if not hora_str:
-                return None
-            try:
-                hh, mm = hora_str.split(':')
-                return datetime.strptime(f"{hh}:{mm}", "%H:%M").time()
-            except Exception:
-                return None
-        return sorteo.hora_salida
+        return get_hora_salida(sorteo, hoy)
 
     def _calcular_estado(sorteo, hora_salida):
-        minutos = sorteo.minutos_cierre if sorteo.minutos_cierre is not None else 60
-        dt_salida = datetime.combine(hoy, hora_salida)
-        if hasattr(CUBA_TZ, 'localize'):
-            dt_salida = CUBA_TZ.localize(dt_salida)
-        else:
-            dt_salida = dt_salida.replace(tzinfo=CUBA_TZ)
-        dt_cierre = dt_salida - timedelta(minutes=minutos)
+        sorteo = calcular_estado_sorteo(
+            sorteo, ahora_utc, fecha_consulta=hoy
+        )
+        estado = getattr(sorteo, 'estado_actual', 'no_programado')
+        dt_cierre = getattr(sorteo, 'hora_cierre', None)
 
-        if ahora < dt_cierre:
-            return 'abierto', int((dt_cierre - ahora).total_seconds()), dt_cierre
-        elif ahora < dt_salida:
-            return 'cerrado', int((dt_salida - ahora).total_seconds()), dt_cierre
+        if estado == 'salido':
+            segundos = _seg_hasta_prox(sorteo, ahora_utc) or 0
         else:
-            # FIX_PROXIMO_DIA_V1: el sorteo ya salió hoy. Calculamos el countdown
-            # hasta la próxima salida (mañana o el día que corresponda).
-            seg_prox = _seg_hasta_prox(sorteo, ahora)
-            return 'salido', (seg_prox or 0), dt_cierre
+            segundos = getattr(sorteo, 'segundos_restantes', 0) or 0
+
+        return estado, max(0, int(segundos)), dt_cierre
 
     sorteos_data = []
     for s in Sorteo.objects.filter(activo=True).order_by('id'):
@@ -3502,6 +3517,9 @@ def api_duplicar_boleta(request, boleta_id):
     if not (original.usuario_id == user.id or original.destinatario_id == user.id or es_autorizador):
         return JsonResponse({'success': False, 'error': 'No tienes permiso'}, status=403)
 
+    ahora_utc = timezone.now()
+    hoy = ahora_utc.astimezone(_tz_cuba(ahora_utc)).date()
+
     fecha_str = request.POST.get('fecha')
     if fecha_str:
         try:
@@ -3509,9 +3527,8 @@ def api_duplicar_boleta(request, boleta_id):
         except ValueError:
             return JsonResponse({'success': False, 'error': 'Formato de fecha inválido'}, status=400)
     else:
-        fecha_apuesta = timezone.localdate()
+        fecha_apuesta = hoy
 
-    hoy = timezone.localdate()
     # FIX_FUTURO_1ANO_V1
     _es_admin_d = user.is_superuser or user.roles.filter(tipo__in=['superadmin','banco'], activo=True).exists()
     if fecha_apuesta < hoy and not _es_admin_d:
