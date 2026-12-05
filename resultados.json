@@ -396,5 +396,75 @@
     "fijo": "66",
     "corrido_1": "03",
     "corrido_2": "33"
+  },
+  {
+    "sorteo_nombre": "La Primera Noche",
+    "numeros": [
+      "28",
+      "70",
+      "19"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "King Lottery Noche",
+    "numeros": [
+      "83",
+      "86",
+      "58"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real Noche",
+    "numeros": [
+      "11",
+      "87",
+      "76"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "11",
+      "77",
+      "32"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 9PM",
+    "numeros": [
+      "83",
+      "79",
+      "59"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Nacional Noche",
+    "numeros": [
+      "63",
+      "52",
+      "82"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "75",
+      "04",
+      "89"
+    ],
+    "fecha": "2026-12-04",
+    "fuente": "enloteria"
   }
 ]
