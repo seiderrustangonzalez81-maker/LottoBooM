@@ -374,5 +374,15 @@
     "fijo": "56",
     "corrido_1": "67",
     "corrido_2": "71"
+  },
+  {
+    "sorteo_nombre": "Anguilla 8PM",
+    "numeros": [
+      "23",
+      "20",
+      "29"
+    ],
+    "fecha": "2026-12-05",
+    "fuente": "enloteria"
   }
 ]
