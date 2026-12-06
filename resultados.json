@@ -58,5 +58,45 @@
     ],
     "fecha": "2026-12-06",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 12PM",
+    "numeros": [
+      "72",
+      "04",
+      "62"
+    ],
+    "fecha": "2026-12-06",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Primera",
+    "numeros": [
+      "63",
+      "61",
+      "58"
+    ],
+    "fecha": "2026-12-06",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom",
+    "numeros": [
+      "37",
+      "01",
+      "40"
+    ],
+    "fecha": "2026-12-06",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "25",
+      "47",
+      "75"
+    ],
+    "fecha": "2026-12-06",
+    "fuente": "enloteria"
   }
 ]
