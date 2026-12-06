@@ -352,5 +352,15 @@
     ],
     "fecha": "2026-12-05",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "00",
+      "79",
+      "64"
+    ],
+    "fecha": "2026-12-05",
+    "fuente": "enloteria"
   }
 ]
