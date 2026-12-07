@@ -110,5 +110,35 @@
     ],
     "fecha": "2026-12-07",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Haiti Bolet 11:30 AM",
+    "numeros": [
+      "25",
+      "45",
+      "27"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "King Lottery Día",
+    "numeros": [
+      "78",
+      "78",
+      "56"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte",
+    "numeros": [
+      "85",
+      "61",
+      "98"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
   }
 ]
