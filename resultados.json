@@ -18,5 +18,15 @@
     ],
     "fecha": "2026-12-07",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 10AM",
+    "numeros": [
+      "24",
+      "67",
+      "91"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
   }
 ]
