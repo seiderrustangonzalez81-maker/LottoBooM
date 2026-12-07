@@ -228,5 +228,17 @@
     ],
     "fecha": "2026-12-07",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Florida 1:35 PM",
+    "fecha": "2026-12-07",
+    "fuente": "lotteryusa",
+    "pick2": "18",
+    "pick3": "684",
+    "pick4": "6397",
+    "pick5": "28597",
+    "fijo": "84",
+    "corrido_1": "63",
+    "corrido_2": "97"
   }
 ]
