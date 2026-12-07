@@ -70,5 +70,45 @@
     "fijo": "29",
     "corrido_1": "59",
     "corrido_2": "57"
+  },
+  {
+    "sorteo_nombre": "Anguilla 12PM",
+    "numeros": [
+      "26",
+      "53",
+      "19"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Primera",
+    "numeros": [
+      "25",
+      "94",
+      "26"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom",
+    "numeros": [
+      "22",
+      "75",
+      "49"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "26",
+      "25",
+      "47"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
   }
 ]
