@@ -282,5 +282,15 @@
     ],
     "fecha": "2026-12-07",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 5PM",
+    "numeros": [
+      "48",
+      "54",
+      "54"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
   }
 ]
