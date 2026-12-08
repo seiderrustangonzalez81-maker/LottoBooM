@@ -28,5 +28,25 @@
     ],
     "fecha": "2026-12-08",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Haiti Bolet 9:30 AM",
+    "numeros": [
+      "16",
+      "89",
+      "68"
+    ],
+    "fecha": "2026-12-08",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 11AM",
+    "numeros": [
+      "97",
+      "92",
+      "64"
+    ],
+    "fecha": "2026-12-08",
+    "fuente": "enloteria"
   }
 ]
