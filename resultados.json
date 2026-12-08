@@ -466,5 +466,25 @@
     ],
     "fecha": "2026-12-07",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 10PM",
+    "numeros": [
+      "29",
+      "20",
+      "35"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom Noche",
+    "numeros": [
+      "44",
+      "33",
+      "17"
+    ],
+    "fecha": "2026-12-07",
+    "fuente": "enloteria"
   }
 ]
