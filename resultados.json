@@ -225,10 +225,20 @@
     "fuente": "lotteryusa",
     "pick2": "41",
     "pick3": "971",
-    "pick4": "",
+    "pick4": "1511",
     "pick5": "30961",
     "fijo": "71",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "15",
+    "corrido_2": "11"
+  },
+  {
+    "sorteo_nombre": "Nacional Gana Más",
+    "numeros": [
+      "73",
+      "12",
+      "38"
+    ],
+    "fecha": "2026-12-08",
+    "fuente": "enloteria"
   }
 ]
