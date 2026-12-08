@@ -3,11 +3,9 @@ from datetime import datetime, date, timedelta
 
 CUB = ZoneInfo("America/Havana")
 
-# Override: Cuba se mantiene en UTC-4 hasta el 7-nov-2026 inclusive.
-# A partir del 8-nov-2026, manda tzdata (UTC-5).
-# OVERRIDE_CUBA_2027: Cuba decidió mantener el horario de verano (UTC-4) de forma indefinida 
-# hasta el 7 de noviembre de 2027 por la crisis energética. 
-# La base de datos IANA (tzdata 2026f) confirma este cambio.
+# Override temporal confirmado: Cuba permanece en UTC-4 desde el 1-nov-2026
+# hasta el 7-nov-2027 inclusive. Fuera de este intervalo manda tzdata/IANA.
+_OVERRIDE_UTC4_DESDE = date(2026, 11, 1)
 _OVERRIDE_UTC4_HASTA = date(2027, 11, 7)
 
 
@@ -24,8 +22,8 @@ def es_verano_cuba(fecha=None):
     else:
         fecha_d = fecha
 
-    # Override explícito para el tramo 1→7 nov 2026
-    if fecha_d <= _OVERRIDE_UTC4_HASTA:
+    # No extender el override a fechas históricas anteriores a su inicio.
+    if _OVERRIDE_UTC4_DESDE <= fecha_d <= _OVERRIDE_UTC4_HASTA:
         return True
 
     dt = datetime.combine(fecha_d, datetime.min.time()).replace(tzinfo=CUB)
