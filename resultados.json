@@ -201,9 +201,21 @@
     "fuente": "lotteryusa",
     "pick2": "",
     "pick3": "311",
-    "pick4": "",
+    "pick4": "5768",
     "pick5": "",
     "fijo": "11",
+    "corrido_1": "57",
+    "corrido_2": "68"
+  },
+  {
+    "sorteo_nombre": "Texas 1:20 PM",
+    "fecha": "2026-12-09",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "349",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "49",
     "corrido_1": "",
     "corrido_2": ""
   }
