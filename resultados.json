@@ -550,10 +550,10 @@
     "fecha": "2026-12-08",
     "fuente": "lotteryusa",
     "pick2": "",
-    "pick3": "",
+    "pick3": "710",
     "pick4": "8573",
     "pick5": "",
-    "fijo": "",
+    "fijo": "10",
     "corrido_1": "85",
     "corrido_2": "73"
   }
