@@ -228,5 +228,37 @@
     ],
     "fecha": "2026-12-10",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Loteka Tarde",
+    "numeros": [
+      "18",
+      "17",
+      "19"
+    ],
+    "fecha": "2026-12-10",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 3PM",
+    "numeros": [
+      "26",
+      "09",
+      "05"
+    ],
+    "fecha": "2026-12-10",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Florida 1:35 PM",
+    "fecha": "2026-12-10",
+    "fuente": "lotteryusa",
+    "pick2": "24",
+    "pick3": "705",
+    "pick4": "7800",
+    "pick5": "65123",
+    "fijo": "05",
+    "corrido_1": "78",
+    "corrido_2": "00"
   }
 ]
