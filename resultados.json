@@ -466,5 +466,15 @@
     ],
     "fecha": "2026-12-09",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom Noche",
+    "numeros": [
+      "11",
+      "35",
+      "60"
+    ],
+    "fecha": "2026-12-09",
+    "fuente": "enloteria"
   }
 ]
