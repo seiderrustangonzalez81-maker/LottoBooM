@@ -396,5 +396,15 @@
     "fijo": "76",
     "corrido_1": "07",
     "corrido_2": "77"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "37",
+      "33",
+      "76"
+    ],
+    "fecha": "2026-12-09",
+    "fuente": "enloteria"
   }
 ]
