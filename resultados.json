@@ -520,5 +520,17 @@
     "fijo": "43",
     "corrido_1": "80",
     "corrido_2": "95"
+  },
+  {
+    "sorteo_nombre": "New Jersey 10:57 PM",
+    "fecha": "2026-12-09",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "851",
+    "pick4": "5493",
+    "pick5": "",
+    "fijo": "51",
+    "corrido_1": "54",
+    "corrido_2": "93"
   }
 ]
