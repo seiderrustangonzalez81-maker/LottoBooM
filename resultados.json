@@ -272,5 +272,15 @@
     "fijo": "07",
     "corrido_1": "77",
     "corrido_2": "17"
+  },
+  {
+    "sorteo_nombre": "Anguilla 4PM",
+    "numeros": [
+      "31",
+      "98",
+      "50"
+    ],
+    "fecha": "2026-12-11",
+    "fuente": "enloteria"
   }
 ]
