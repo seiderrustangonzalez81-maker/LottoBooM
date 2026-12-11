@@ -70,5 +70,25 @@
     ],
     "fecha": "2026-12-11",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 12PM",
+    "numeros": [
+      "96",
+      "03",
+      "76"
+    ],
+    "fecha": "2026-12-11",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "01",
+      "52",
+      "28"
+    ],
+    "fecha": "2026-12-11",
+    "fuente": "enloteria"
   }
 ]
