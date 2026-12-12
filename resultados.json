@@ -8,5 +8,15 @@
     ],
     "fecha": "2026-12-12",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 9AM",
+    "numeros": [
+      "42",
+      "89",
+      "14"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
   }
 ]
