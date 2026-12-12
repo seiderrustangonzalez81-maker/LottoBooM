@@ -312,5 +312,15 @@
     ],
     "fecha": "2026-12-12",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte 6PM",
+    "numeros": [
+      "69",
+      "93",
+      "27"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
   }
 ]
