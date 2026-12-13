@@ -246,5 +246,15 @@
     "fijo": "44",
     "corrido_1": "41",
     "corrido_2": "48"
+  },
+  {
+    "sorteo_nombre": "Loteka Tarde",
+    "numeros": [
+      "03",
+      "77",
+      "59"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
   }
 ]
