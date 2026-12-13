@@ -396,5 +396,45 @@
     "fijo": "47",
     "corrido_1": "77",
     "corrido_2": "36"
+  },
+  {
+    "sorteo_nombre": "La Primera Noche",
+    "numeros": [
+      "60",
+      "29",
+      "26"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "King Lottery Noche",
+    "numeros": [
+      "69",
+      "14",
+      "56"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real Noche",
+    "numeros": [
+      "80",
+      "95",
+      "98"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "52",
+      "46",
+      "74"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
   }
 ]
