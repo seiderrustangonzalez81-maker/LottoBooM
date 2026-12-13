@@ -118,5 +118,15 @@
     ],
     "fecha": "2026-12-13",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "King Lottery Día",
+    "numeros": [
+      "52",
+      "79",
+      "68"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
   }
 ]
