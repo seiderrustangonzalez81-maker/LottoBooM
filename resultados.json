@@ -256,5 +256,15 @@
     ],
     "fecha": "2026-12-13",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 5PM",
+    "numeros": [
+      "46",
+      "07",
+      "92"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
   }
 ]
