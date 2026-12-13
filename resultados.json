@@ -352,5 +352,37 @@
     ],
     "fecha": "2026-12-12",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "90",
+      "27",
+      "99"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 8PM",
+    "numeros": [
+      "68",
+      "68",
+      "73"
+    ],
+    "fecha": "2026-12-12",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Georgia 6:59 PM",
+    "fecha": "2026-12-12",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "385",
+    "pick4": "7518",
+    "pick5": "",
+    "fijo": "85",
+    "corrido_1": "75",
+    "corrido_2": "18"
   }
 ]
