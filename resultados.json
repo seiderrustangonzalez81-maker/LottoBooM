@@ -214,5 +214,25 @@
     "fijo": "64",
     "corrido_1": "37",
     "corrido_2": "44"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "28",
+      "64",
+      "38"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 4PM",
+    "numeros": [
+      "31",
+      "12",
+      "09"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
   }
 ]
