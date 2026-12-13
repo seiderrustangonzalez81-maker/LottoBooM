@@ -128,5 +128,25 @@
     ],
     "fecha": "2026-12-13",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real",
+    "numeros": [
+      "64",
+      "16",
+      "93"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 1PM",
+    "numeros": [
+      "05",
+      "36",
+      "93"
+    ],
+    "fecha": "2026-12-13",
+    "fuente": "enloteria"
   }
 ]
