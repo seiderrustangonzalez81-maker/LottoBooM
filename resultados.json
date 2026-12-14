@@ -235,10 +235,30 @@
     "fuente": "lotteryusa",
     "pick2": "49",
     "pick3": "489",
-    "pick4": "",
-    "pick5": "",
+    "pick4": "0071",
+    "pick5": "85145",
     "fijo": "89",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "00",
+    "corrido_2": "71"
+  },
+  {
+    "sorteo_nombre": "Loteka Tarde",
+    "numeros": [
+      "48",
+      "91",
+      "23"
+    ],
+    "fecha": "2026-12-14",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 3PM",
+    "numeros": [
+      "92",
+      "67",
+      "96"
+    ],
+    "fecha": "2026-12-14",
+    "fuente": "enloteria"
   }
 ]
