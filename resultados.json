@@ -228,5 +228,15 @@
     ],
     "fecha": "2026-12-15",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Loteka Tarde",
+    "numeros": [
+      "45",
+      "91",
+      "57"
+    ],
+    "fecha": "2026-12-15",
+    "fuente": "enloteria"
   }
 ]
