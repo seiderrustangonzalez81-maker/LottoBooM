@@ -466,5 +466,25 @@
     ],
     "fecha": "2026-12-14",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 10PM",
+    "numeros": [
+      "55",
+      "86",
+      "66"
+    ],
+    "fecha": "2026-12-14",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom Noche",
+    "numeros": [
+      "35",
+      "28",
+      "60"
+    ],
+    "fecha": "2026-12-14",
+    "fuente": "enloteria"
   }
 ]
