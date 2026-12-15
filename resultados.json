@@ -200,11 +200,23 @@
     "fecha": "2026-12-15",
     "fuente": "lotteryusa",
     "pick2": "",
-    "pick3": "",
+    "pick3": "446",
     "pick4": "1456",
     "pick5": "",
-    "fijo": "",
+    "fijo": "46",
     "corrido_1": "14",
     "corrido_2": "56"
+  },
+  {
+    "sorteo_nombre": "Texas 1:20 PM",
+    "fecha": "2026-12-15",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "905",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "05",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
