@@ -359,10 +359,30 @@
     "fuente": "lotteryusa",
     "pick2": "",
     "pick3": "919",
-    "pick4": "",
+    "pick4": "0844",
     "pick5": "",
     "fijo": "19",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "08",
+    "corrido_2": "44"
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "43",
+      "93",
+      "68"
+    ],
+    "fecha": "2026-12-14",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 8PM",
+    "numeros": [
+      "55",
+      "04",
+      "00"
+    ],
+    "fecha": "2026-12-14",
+    "fuente": "enloteria"
   }
 ]
