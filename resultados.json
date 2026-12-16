@@ -364,5 +364,25 @@
     "fijo": "56",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "67",
+      "15",
+      "05"
+    ],
+    "fecha": "2026-12-15",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 8PM",
+    "numeros": [
+      "00",
+      "85",
+      "35"
+    ],
+    "fecha": "2026-12-15",
+    "fuente": "enloteria"
   }
 ]
