@@ -110,5 +110,15 @@
     ],
     "fecha": "2026-12-16",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte",
+    "numeros": [
+      "23",
+      "93",
+      "14"
+    ],
+    "fecha": "2026-12-16",
+    "fuente": "enloteria"
   }
 ]
