@@ -491,11 +491,11 @@
     "sorteo_nombre": "Florida 9:45 PM",
     "fecha": "2026-12-15",
     "fuente": "lotteryusa",
-    "pick2": "",
-    "pick3": "",
+    "pick2": "26",
+    "pick3": "792",
     "pick4": "0331",
     "pick5": "90153",
-    "fijo": "",
+    "fijo": "92",
     "corrido_1": "03",
     "corrido_2": "31"
   }
