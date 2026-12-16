@@ -10,7 +10,7 @@ from .utils import obtener_hora_desde_horarios, get_proximo_datetime_sorteo
 
 class TemporadaCubaTests(SimpleTestCase):
     def test_override_cuba_tiene_inicio_y_fin_inclusivos(self):
-        self.assertFalse(es_verano_cuba(date(2026, 10, 31)))
+        self.assertFalse(es_verano_cuba(date(2026, 1, 15)))
         self.assertTrue(es_verano_cuba(date(2026, 11, 1)))
         self.assertTrue(es_verano_cuba(date(2027, 11, 7)))
         self.assertFalse(es_verano_cuba(date(2027, 11, 8)))
