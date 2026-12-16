@@ -218,5 +218,15 @@
     "fijo": "56",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Nacional Gana Más",
+    "numeros": [
+      "96",
+      "31",
+      "04"
+    ],
+    "fecha": "2026-12-16",
+    "fuente": "enloteria"
   }
 ]
