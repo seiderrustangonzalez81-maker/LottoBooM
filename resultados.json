@@ -225,10 +225,20 @@
     "fuente": "lotteryusa",
     "pick2": "25",
     "pick3": "865",
-    "pick4": "",
-    "pick5": "",
+    "pick4": "5826",
+    "pick5": "28503",
     "fijo": "65",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "58",
+    "corrido_2": "26"
+  },
+  {
+    "sorteo_nombre": "Nacional Gana Más",
+    "numeros": [
+      "11",
+      "53",
+      "94"
+    ],
+    "fecha": "2026-12-17",
+    "fuente": "enloteria"
   }
 ]
