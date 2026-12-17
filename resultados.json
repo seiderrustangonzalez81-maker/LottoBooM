@@ -194,5 +194,29 @@
     ],
     "fecha": "2026-12-17",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Texas 1:20 PM",
+    "fecha": "2026-12-17",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "571",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "71",
+    "corrido_1": "",
+    "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Tennessee 1:20 PM",
+    "fecha": "2026-12-17",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "213",
+    "pick4": "9127",
+    "pick5": "",
+    "fijo": "13",
+    "corrido_1": "91",
+    "corrido_2": "27"
   }
 ]
