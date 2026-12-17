@@ -70,5 +70,15 @@
     "fijo": "76",
     "corrido_1": "89",
     "corrido_2": "97"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "05",
+      "70",
+      "80"
+    ],
+    "fecha": "2026-12-17",
+    "fuente": "enloteria"
   }
 ]
