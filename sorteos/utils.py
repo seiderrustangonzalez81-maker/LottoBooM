@@ -24,8 +24,10 @@ MAPA_DIAS = {
 
 
 def _ahora_local():
-    """Ahora, aware, en hora Cuba (America/Havana)."""
-    return timezone.localtime(timezone.now())
+    """Ahora, aware, en hora Cuba, respetando el override temporal."""
+    ahora = timezone.now()
+    fecha_local = timezone.localtime(ahora).date()
+    return ahora.astimezone(_tz_cuba(fecha_local))
 
 
 def _fecha_local(fecha=None):
@@ -48,7 +50,9 @@ def obtener_hora_desde_horarios(sorteo, fecha=None):
         return None
 
     fecha = _fecha_local(fecha)
-    dia_es = MAPA_DIAS.get(fecha.strftime('%A').lower())
+    # weekday() es independiente del locale del sistema/runtime.
+    dias = ('lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo')
+    dia_es = dias[fecha.weekday()]
     if not dia_es:
         return None
 
@@ -102,7 +106,10 @@ def calcular_estado_sorteo(sorteo, ahora=None, fecha_consulta=None):
     if ahora is None:
         ahora = timezone.now()
 
-    ahora_local = ahora.astimezone(_tz_cuba(fecha_consulta if fecha_consulta else ahora.date()))
+    # El offset del instante actual depende de su propia fecha local, no de
+    # fecha_consulta (que puede ser histórica o futura).
+    fecha_ahora_local = timezone.localtime(ahora).date()
+    ahora_local = ahora.astimezone(_tz_cuba(fecha_ahora_local))
     if fecha_consulta is None:
         fecha_consulta = ahora_local.date()
         if (sorteo.nombre == 'Georgia 11:34 PM' and ahora_local.hour == 0 and ahora_local.minute < 25):
@@ -231,7 +238,10 @@ def get_proximo_datetime_sorteo(sorteo, ahora=None):
     Busca desde hoy hasta +7 días. None si no hay programación en la semana.
     """
     if ahora is None:
-        ahora = timezone.localtime(timezone.now())
+        ahora = _ahora_local()
+    else:
+        fecha_ahora_local = timezone.localtime(ahora).date()
+        ahora = ahora.astimezone(_tz_cuba(fecha_ahora_local))
 
     hoy = ahora.date()
     for offset in range(0, 8):
@@ -239,10 +249,9 @@ def get_proximo_datetime_sorteo(sorteo, ahora=None):
         hora = obtener_hora_desde_horarios(sorteo, fecha)
         if not hora:
             continue
-        dt = timezone.make_aware(
-            datetime.combine(fecha, hora),
-            timezone.get_current_timezone(),
-        )
+        # Construir explícitamente en hora Cuba; no depender del timezone
+        # activo de una petición o de una configuración externa de Django.
+        dt = datetime.combine(fecha, hora).replace(tzinfo=_tz_cuba(fecha))
         if dt > ahora:
             return dt, (offset == 0)
     return None, None
