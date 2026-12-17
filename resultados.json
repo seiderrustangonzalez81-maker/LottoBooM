@@ -384,5 +384,17 @@
     "fijo": "34",
     "corrido_1": "96",
     "corrido_2": "50"
+  },
+  {
+    "sorteo_nombre": "Tennessee 6:30 PM",
+    "fecha": "2026-12-16",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "441",
+    "pick4": "6916",
+    "pick5": "",
+    "fijo": "41",
+    "corrido_1": "69",
+    "corrido_2": "16"
   }
 ]
