@@ -150,5 +150,15 @@
     ],
     "fecha": "2026-12-17",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real",
+    "numeros": [
+      "87",
+      "40",
+      "12"
+    ],
+    "fecha": "2026-12-17",
+    "fuente": "enloteria"
   }
 ]
