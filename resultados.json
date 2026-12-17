@@ -140,5 +140,15 @@
     ],
     "fecha": "2026-12-17",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 1PM",
+    "numeros": [
+      "06",
+      "38",
+      "77"
+    ],
+    "fecha": "2026-12-17",
+    "fuente": "enloteria"
   }
 ]
