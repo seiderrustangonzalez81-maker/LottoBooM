@@ -9,7 +9,7 @@ on:
     branches: [main]
 
 concurrency:
-  group: scrape-loterias-main
+  group: scrape-loterias-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m py_compile scraper.py
           python scripts/check_scraper_startup.py
+          python -m unittest scripts.test_timezone_logic
 
   scrape:
     if: github.event_name != 'pull_request'
