@@ -456,5 +456,15 @@
     ],
     "fecha": "2026-12-17",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Nacional Noche",
+    "numeros": [
+      "24",
+      "34",
+      "85"
+    ],
+    "fecha": "2026-12-17",
+    "fuente": "enloteria"
   }
 ]
