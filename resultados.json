@@ -172,5 +172,27 @@
     "fijo": "06",
     "corrido_1": "23",
     "corrido_2": "53"
+  },
+  {
+    "sorteo_nombre": "Anguilla 2PM",
+    "numeros": [
+      "78",
+      "21",
+      "13"
+    ],
+    "fecha": "2026-12-18",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "New Jersey 12:50 PM",
+    "fecha": "2026-12-18",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "355",
+    "pick4": "1834",
+    "pick5": "",
+    "fijo": "55",
+    "corrido_1": "18",
+    "corrido_2": "34"
   }
 ]
