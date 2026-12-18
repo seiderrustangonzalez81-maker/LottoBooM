@@ -267,10 +267,20 @@
     "fuente": "lotteryusa",
     "pick2": "",
     "pick3": "144",
-    "pick4": "",
+    "pick4": "2065",
     "pick5": "",
     "fijo": "44",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "20",
+    "corrido_2": "65"
+  },
+  {
+    "sorteo_nombre": "Anguilla 4PM",
+    "numeros": [
+      "18",
+      "88",
+      "53"
+    ],
+    "fecha": "2026-12-18",
+    "fuente": "enloteria"
   }
 ]
