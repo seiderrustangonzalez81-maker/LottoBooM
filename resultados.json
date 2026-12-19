@@ -436,5 +436,15 @@
     ],
     "fecha": "2026-12-18",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "26",
+      "77",
+      "86"
+    ],
+    "fecha": "2026-12-18",
+    "fuente": "enloteria"
   }
 ]
