@@ -25,7 +25,7 @@ jobs:
           python-version: '3.11'
       - name: Validate scraper startup
         run: |
-          python -m py_compile scraper.py
+          python -m py_compile scraper.py LottoBooM/utils.py sorteos/utils.py
           python scripts/check_scraper_startup.py
           python -m unittest scripts.test_timezone_logic
 
