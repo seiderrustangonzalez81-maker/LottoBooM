@@ -68,6 +68,7 @@ ALIAS_SORTEOS = {
     "haiti bolet 9:30 am": "Haití 1",
     "haiti bolet 10:30 am": "Haití 2",
     "haiti bolet 11:30 am": "Haití 3",
+    "el quemaito mayor": "Quemaito",
     "el quinielon dia": "Quinielón",
     "lotedom": "Lotedom",
     "la primera": "Primera",
