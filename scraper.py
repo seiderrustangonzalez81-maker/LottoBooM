@@ -36,6 +36,14 @@ URL_QUEMAITO = "https://enloteria.com/resultados-el-quemaito-mayor-hoy"
 URL_QUINIELON = "https://enloteria.com/resultados-el-quinielon-dia-hoy"
 ARCHIVO_JSON = "resultados.json"
 
+# Presupuesto por página de LotteryUSA. Con las 30 URLs actuales,
+# dos intentos y una pausa entre intentos, el peor caso de navegación
+# queda por debajo de 15 minutos y deja margen para las otras fuentes.
+LOTTERYUSA_MAX_ATTEMPTS = 2
+LOTTERYUSA_NAVIGATION_TIMEOUT_MS = 12000
+LOTTERYUSA_CARD_WAIT_MS = 1200
+LOTTERYUSA_RETRY_DELAY_SECONDS = 1
+
 
 # Matriz maestra de los sorteos que la aplicación espera (51 nombres).
 # Se usa para auditar cobertura: no bloquea la publicación de resultados parciales.
@@ -402,13 +410,14 @@ def scrape_lotteryusa(page):
             for url in urls:
                 if exito_juego:
                     break
-                # Dos intentos con presupuesto acotado: evita que 26 páginas
-                # multipliquen los reintentos hasta superar el timeout del workflow.
-                for intento in range(2):
+                # Dos intentos por URL con presupuesto acotado. La matriz actual tiene
+                # 30 URLs; los límites se prueban en tests para dejar margen
+                # al resto de fuentes dentro del timeout de Actions.
+                for intento in range(LOTTERYUSA_MAX_ATTEMPTS):
                     try:
                         # Playwright espera DOM listo; pausa breve para hidratar la tarjeta.
-                        page.goto(url, wait_until="domcontentloaded", timeout=20000)
-                        page.wait_for_timeout(2000)
+                        page.goto(url, wait_until="domcontentloaded", timeout=LOTTERYUSA_NAVIGATION_TIMEOUT_MS)
+                        page.wait_for_timeout(LOTTERYUSA_CARD_WAIT_MS)
                         soup = BeautifulSoup(page.content(), 'html.parser')
                         tarjeta = _extraer_tarjeta_lotteryusa(soup)
                         if not tarjeta:
@@ -420,8 +429,8 @@ def scrape_lotteryusa(page):
                         # NO contra "hoy en ET". Permite capturar el sorteo nocturno
                         # de Georgia (11:34 PM) aunque el run caiga después de medianoche.
                         if fecha_tarjeta != fecha_esperada_local:
-                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/2.")
-                            time.sleep(2)
+                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/{LOTTERYUSA_MAX_ATTEMPTS}.")
+                            time.sleep(LOTTERYUSA_RETRY_DELAY_SECONDS)
                             continue
 
                         numeros = _extraer_numeros_lotteryusa(tarjeta)
@@ -451,8 +460,8 @@ def scrape_lotteryusa(page):
                         exito_total = True
                         break
                     except Exception as e:
-                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1}/2 ({url}): {e}")
-                        time.sleep(2)
+                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1}/{LOTTERYUSA_MAX_ATTEMPTS} ({url}): {e}")
+                        time.sleep(LOTTERYUSA_RETRY_DELAY_SECONDS)
 
         if exito_total:
             juegos_faltantes = [j for j in juegos if not resultado_sorteo.get(j)]
