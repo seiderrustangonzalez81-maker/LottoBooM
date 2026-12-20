@@ -12,6 +12,7 @@ from scraper import (
     extraer_fecha_resultado_enloteria,
     extraer_resultados_florida_pdf_texto,
     extraer_resultados_texas_html,
+    extraer_resultados_nj_html,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -76,6 +77,8 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertNotIn("Florida 9:45 PM", URLS_MULTI)
         self.assertNotIn("Texas 1:20 PM", URLS_MULTI)
         self.assertNotIn("Texas 10:12 PM", URLS_MULTI)
+        self.assertNotIn("New Jersey 12:50 PM", URLS_MULTI)
+        self.assertNotIn("New Jersey 10:57 PM", URLS_MULTI)
         total_urls = sum(
             len(urls)
             for juegos in URLS_MULTI.values()
@@ -90,7 +93,7 @@ class ScraperHistoryTests(unittest.TestCase):
             + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
         )
 
-        self.assertEqual(total_urls, 20)
+        self.assertEqual(total_urls, 16)
         self.assertLessEqual(worst_case_seconds, 15 * 60)
 
 
@@ -134,6 +137,12 @@ class ScraperHistoryTests(unittest.TestCase):
         html = '<table><tr><th>Draw Date</th><th>Morning Winning Numbers</th><th>FIREBALL</th><th>Day Winning Numbers</th><th>FIREBALL</th><th>Evening Winning Numbers</th><th>FIREBALL</th><th>Night Winning Numbers</th><th>FIREBALL</th></tr><tr><td>12/19/2026</td><td>0 - 5 - 1</td><td>6</td><td>0 - 2 - 3</td><td>1</td><td>4 - 0 - 8</td><td>2</td><td>0 - 0 - 7</td><td>5</td></tr></table>'
         rows = extraer_resultados_texas_html(html, 3)
         self.assertEqual(rows, [{"fecha_local": "2026-12-19", "morning": "051", "day": "023", "evening": "408", "night": "007"}])
+
+
+    def test_nj_official_parser_extracts_midday_and_evening_without_fireball(self):
+        html = '<table><tr><th>Date</th><th>Draw</th><th>Winning Numbers</th></tr><tr><td>12/19/2026 MIDDAY</td><td>MID</td><td>0 7 5 2</td></tr><tr><td>12/19/2026 EVENING</td><td>EVE</td><td>0 8 1 4 5</td></tr></table>'
+        rows = extraer_resultados_nj_html(html, 3)
+        self.assertEqual(rows, [{"fecha_local": "2026-12-19", "draw": "midday", "numero": "075"}, {"fecha_local": "2026-12-19", "draw": "evening", "numero": "081"}])
 
     def test_reads_published_spanish_date_from_enloteria(self):
         from bs4 import BeautifulSoup
