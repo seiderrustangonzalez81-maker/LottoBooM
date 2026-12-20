@@ -420,8 +420,9 @@ def _extraer_numeros_lotteryusa(tarjeta):
 # ⬅️ CORREGIDO: ahora recibe `page` de Playwright y navega con él (evita los 403)
 
 def extraer_resultados_florida_pdf_texto(texto, cantidad):
-    """Extrae la fila más reciente Midday/Evening del PDF oficial de Florida Lottery."""
+    """Extrae filas recientes Midday/Evening del PDF oficial de Florida Lottery."""
     fechas = list(re.finditer(r"\b(\d{1,2}/\d{1,2}/\d{4})\b", texto))
+    filas = []
     for indice, fecha_match in enumerate(fechas):
         fin = fechas[indice + 1].start() if indice + 1 < len(fechas) else len(texto)
         segmento = texto[fecha_match.end():fin]
@@ -431,15 +432,17 @@ def extraer_resultados_florida_pdf_texto(texto, cantidad):
         midday = "".join(re.findall(r"\d", fila.group(1)))
         evening = "".join(re.findall(r"\d", fila.group(3) or ""))
         if len(midday) != cantidad:
-            continue
+            midday = ""
         if len(evening) != cantidad:
             evening = ""
+        if not midday and not evening:
+            continue
         try:
             fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
         except ValueError:
             continue
-        return {"fecha_local": fecha_iso, "midday": midday, "evening": evening}
-    return None
+        filas.append({"fecha_local": fecha_iso, "midday": midday, "evening": evening})
+    return filas
 
 
 def scrape_florida_oficial():
@@ -458,21 +461,18 @@ def scrape_florida_oficial():
             respuesta.raise_for_status()
             lector = PdfReader(BytesIO(respuesta.content))
             texto = lector.pages[0].extract_text() or ""
-            extraido = extraer_resultados_florida_pdf_texto(texto, por_juego[juego])
-            if not extraido:
-                print(f"  ⚠️ Florida oficial {juego}: no se pudo interpretar la primera fila del PDF.")
+            filas = extraer_resultados_florida_pdf_texto(texto, por_juego[juego])
+            if not filas:
+                print(f"  ⚠️ Florida oficial {juego}: no se encontraron filas interpretables en el PDF.")
                 continue
+            filas_por_fecha = {fila["fecha_local"]: fila for fila in filas}
 
             for nombre, columna in (("Florida 1:30 PM", "midday"), ("Florida 9:45 PM", "evening")):
-                numero = extraido[columna]
-                if not numero:
-                    continue
                 fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
-                if extraido["fecha_local"] != fecha_local_esperada:
-                    print(
-                        f"  ⏭️ Florida {juego}/{nombre}: PDF={extraido['fecha_local']}, "
-                        f"se esperaba fecha local {fecha_local_esperada}."
-                    )
+                fila_esperada = filas_por_fecha.get(fecha_local_esperada)
+                numero = fila_esperada.get(columna, "") if fila_esperada else ""
+                if not numero:
+                    print(f"  ⏭️ Florida {juego}/{nombre}: no hay resultado oficial para {fecha_local_esperada}.")
                     continue
                 registro = resultados.setdefault(nombre, {
                     "sorteo_nombre": nombre,
