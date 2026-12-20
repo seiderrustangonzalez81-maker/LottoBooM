@@ -83,6 +83,8 @@ class Command(BaseCommand):
                 problemas.append("claves_duplicadas")
             if desconocidas:
                 problemas.append("claves_no_reconocidas")
+            if no_consumidas:
+                problemas.append("claves_no_consumidas_por_apostar")
 
             nombre = sorteo.nombre.strip().lower()
             excepciones = []
