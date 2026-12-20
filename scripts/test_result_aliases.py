@@ -97,6 +97,8 @@ class ResultAliasTests(unittest.TestCase):
             "Tennessee 1:20 PM": "Tennessee 1:20 PM",
             "Tennessee 6:30 PM": "Tennessee 7:20 PM",
             "Tennessee 7:20 PM": "Tennessee 7:20 PM",
+            "New York 2:30 PM": "New York 2:30 PM",
+            "New York 10:30 PM": "New York 10:30 PM",
             "Florida 1:30 PM": "Florida 1:30 PM",
             "Florida 1:35 PM": "Florida 1:30 PM",
             "Florida 9:45 PM": "Florida 9:45 PM",
@@ -118,6 +120,7 @@ class ResultAliasTests(unittest.TestCase):
             "Texas 1:20 PM", "Texas 7 PM", "Texas 11 PM", "New Jersey 12:50 PM",
             "New Jersey 10:57 PM", "New Jersey 10:50 PM",
             "Tennessee 10:20 AM", "Tennessee 1:20 PM", "Tennessee 6:30 PM", "Tennessee 7:20 PM",
+            "New York 2:30 PM", "New York 10:30 PM",
             "Georgia 11:34 PM", "Florida 1:30 PM", "Florida 1:35 PM",
             "Florida 9:45 PM", "Florida 9:50 PM",
         ]
