@@ -47,6 +47,9 @@ class ResultAliasTests(unittest.TestCase):
             "Haiti Bolet 9:30 AM": "Haití 1",
             "Haiti Bolet 10:30 AM": "Haití 2",
             "Haiti Bolet 11:30 AM": "Haití 3",
+            "Haiti Bolet 5:30 PM": "Haití 4",
+            "Haiti Bolet 6:30 PM": "Haití 5",
+            "Haiti Bolet 7:30 PM": "Haití 6",
             "El Quemaito Mayor": "Quemaito",
             "El Quinielón Día": "Quinielón",
             "La Primera": "Primera",
@@ -64,7 +67,8 @@ class ResultAliasTests(unittest.TestCase):
         catalog = load_catalog_names()
         sources = [
             "Anguilla 8AM", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
-            "Haiti Bolet 11:30 AM", "El Quemaito Mayor", "El Quinielón Día",
+            "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM", "Haiti Bolet 6:30 PM",
+            "Haiti Bolet 7:30 PM", "El Quemaito Mayor", "El Quinielón Día",
             "La Primera", "La Suerte", "Real", "Texas 10:12 PM",
             "Georgia 11:34 PM",
         ]
