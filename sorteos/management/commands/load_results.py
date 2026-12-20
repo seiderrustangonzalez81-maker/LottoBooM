@@ -35,7 +35,8 @@ MAPEO_NOMBRES = {
     "Real": "Real 12:50 PM", "Real Noche": "Real Noche",
 
     # USA - LotteryUSA (Fuente Oficial)
-    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM",
+    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM", "Texas 11 AM": "Texas 11 AM",
+    "Texas 7 PM": "Texas 7 PM", "Texas 11 PM": "Texas 11 PM",
     "Florida 1:30 PM": "Florida 1:30 PM", "Florida 1:35 PM": "Florida 1:30 PM",
     "Florida 9:45 PM": "Florida 9:45 PM", "Florida 9:50 PM": "Florida 9:45 PM",
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
@@ -236,7 +237,7 @@ class Command(BaseCommand):
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente in ("lotteryusa", "florida_lottery_official"):
+            if fuente in ("lotteryusa", "florida_lottery_official", "texas_lottery_official"):
                 pick2_val = item.get("pick2", "")
                 pick3_val = item.get("pick3", "")
                 pick4_val = item.get("pick4", "")
