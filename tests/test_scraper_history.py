@@ -7,6 +7,7 @@ from scraper import (
     LOTTERYUSA_RETRY_DELAY_SECONDS,
     URLS_MULTI,
     canonicalizar_nombre_sorteo,
+    extraer_fecha_resultado_enloteria,
     fusionar_historico,
 )
 
@@ -71,6 +72,25 @@ class ScraperHistoryTests(unittest.TestCase):
 
         self.assertEqual(total_urls, 30)
         self.assertLessEqual(worst_case_seconds, 15 * 60)
+
+
+    def test_reads_published_spanish_date_from_enloteria(self):
+        from bs4 import BeautifulSoup
+
+        examples = (
+            ("<div>Lunes 14 de abril, 2025</div>", "2025-04-14"),
+            ("<div>20 de diciembre de 2026</div>", "2026-12-20"),
+        )
+        for html, expected in examples:
+            with self.subTest(html=html):
+                soup = BeautifulSoup(html, "html.parser")
+                self.assertEqual(extraer_fecha_resultado_enloteria(soup), expected)
+
+    def test_missing_source_date_is_not_guessed(self):
+        from bs4 import BeautifulSoup
+
+        soup = BeautifulSoup("<div>Resultado: 42</div>", "html.parser")
+        self.assertIsNone(extraer_fecha_resultado_enloteria(soup))
 
     def test_known_source_aliases_are_canonicalized(self):
         self.assertEqual(canonicalizar_nombre_sorteo("Anguilla 8AM"), "Anguila 8 AM")
