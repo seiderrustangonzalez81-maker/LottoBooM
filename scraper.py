@@ -670,7 +670,7 @@ def extraer_resultados_ny_json(datos):
     filas = []
     for item in datos:
         fecha = str(item.get("draw_date", ""))[:10]
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", fecha):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha):
             continue
         filas.append({
             "fecha_local": fecha,
@@ -703,8 +703,8 @@ def scrape_new_york_oficial():
             if not fila:
                 print(f"  ⏭️ New York oficial {nombre}: sin fila para {fecha_local_esperada}.")
                 continue
-            pick3 = fila[columna3] if re.fullmatch(r"\\d{3}", fila[columna3]) else ""
-            pick4 = fila[columna4] if re.fullmatch(r"\\d{4}", fila[columna4]) else ""
+            pick3 = fila[columna3] if re.fullmatch(r"\d{3}", fila[columna3]) else ""
+            pick4 = fila[columna4] if re.fullmatch(r"\d{4}", fila[columna4]) else ""
             if not pick3 and not pick4:
                 continue
             resultados[nombre] = {
