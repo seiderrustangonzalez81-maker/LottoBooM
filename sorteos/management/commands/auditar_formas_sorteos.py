@@ -27,6 +27,13 @@ CLAVES_CONOCIDAS = {
     "posicion", "tripleta", "superparlet", "par frontal",
 }
 
+# Claves consultadas directamente por la función de Apostar.
+CLAVES_CONSUMIDAS_APOSTAR = {
+    "pick2", "pick3", "pick4", "pick5", "pf", "fijo", "corridos",
+    "parlet", "candado", "vs", "vs100", "vspf", "vspick2",
+    "pick2vspf", "centenas corridas", "posicion", "tripleta",
+}
+
 class Command(BaseCommand):
     help = "Audita Sorteo.formas_juego sin modificar datos."
 
@@ -71,6 +78,7 @@ class Command(BaseCommand):
             conteo = Counter(claves)
             duplicadas = sorted(clave for clave, n in conteo.items() if n > 1)
             desconocidas = sorted(set(claves) - CLAVES_CONOCIDAS)
+            no_consumidas = sorted(set(claves) - CLAVES_CONSUMIDAS_APOSTAR)
             if duplicadas:
                 problemas.append("claves_duplicadas")
             if desconocidas:
@@ -92,11 +100,14 @@ class Command(BaseCommand):
                 problemas.append("sin_modalidades_explicitas")
 
             # Usa la misma función que consume Apostar para calcular lo visible.
-            configuracion = obtener_configuracion_sorteo(sorteo)
-            efectivas = sorted(
-                clave for clave, habilitada in configuracion["config"].items()
-                if habilitada
-            )
+            if isinstance(raw, list) and all(isinstance(item, str) for item in raw):
+                configuracion = obtener_configuracion_sorteo(sorteo)
+                efectivas = sorted(
+                    clave for clave, habilitada in configuracion["config"].items()
+                    if habilitada
+                )
+            else:
+                efectivas = []
 
             registro = {
                 "id": sorteo.id,
@@ -105,6 +116,7 @@ class Command(BaseCommand):
                 "formas_explicitas": claves,
                 "duplicadas": duplicadas,
                 "desconocidas": desconocidas,
+                "claves_no_consumidas_por_apostar": no_consumidas,
                 "excepciones_por_nombre": excepciones,
                 "modalidades_derivadas_por_reglas": sorted(set(derivadas)),
                 "modalidades_efectivas_en_apostar": efectivas,
@@ -117,6 +129,7 @@ class Command(BaseCommand):
             totales["con_excepcion_nombre"] += bool(excepciones)
             totales["con_derivadas"] += bool(derivadas)
             totales["claves_desconocidas"] += len(desconocidas)
+            totales["claves_no_consumidas"] += len(no_consumidas)
             totales["claves_duplicadas"] += len(duplicadas)
 
         if options["as_json"]:
@@ -151,6 +164,11 @@ class Command(BaseCommand):
             if item["desconocidas"]:
                 self.stdout.write(self.style.ERROR(
                     "  No reconocidas: " + ", ".join(item["desconocidas"])
+                ))
+            if item["claves_no_consumidas_por_apostar"]:
+                self.stdout.write(self.style.WARNING(
+                    "  Guardadas pero no consumidas por Apostar: " +
+                    ", ".join(item["claves_no_consumidas_por_apostar"])
                 ))
             if item["excepciones_por_nombre"]:
                 self.stdout.write(self.style.WARNING(
