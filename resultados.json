@@ -446,5 +446,25 @@
     ],
     "fecha": "2026-12-19",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 9PM",
+    "numeros": [
+      "01",
+      "94",
+      "01"
+    ],
+    "fecha": "2026-12-19",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Nacional Noche",
+    "numeros": [
+      "29",
+      "81",
+      "72"
+    ],
+    "fecha": "2026-12-19",
+    "fuente": "enloteria"
   }
 ]
