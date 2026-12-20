@@ -34,7 +34,7 @@ MAPEO_NOMBRES = {
     "El Quinielón Día": "Quinielón", "El Quinielón Noche": "El Quinielón Noche",
     "Real": "Real 12:50 PM", "Real Noche": "Real Noche",
 
-    # USA - LotteryUSA (Fuente Oficial)
+    # USA - aliases de origen y destinos canónicos; la fuente se valida por proveedor
     "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM", "Texas 11 AM": "Texas 11 AM",
     "Texas 7 PM": "Texas 7 PM", "Texas 11 PM": "Texas 11 PM",
     "Florida 1:30 PM": "Florida 1:30 PM", "Florida 1:35 PM": "Florida 1:30 PM",
