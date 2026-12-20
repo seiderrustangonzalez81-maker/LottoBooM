@@ -17,7 +17,7 @@ URL_QUINIELON = "https://enloteria.com/resultados-el-quinielon-dia-hoy"
 ARCHIVO_JSON = "resultados.json"
 
 URLS_MULTI = {
-    "Florida 1:35 PM": {
+    "Florida 1:30 PM": {
         "pick2": ["https://www.lotteryusa.com/florida/pick-2-midday/"],
         "pick3": ["https://www.lotteryusa.com/florida/midday-pick-3/"],
         "pick4": ["https://www.lotteryusa.com/florida/midday-pick-4/"],
