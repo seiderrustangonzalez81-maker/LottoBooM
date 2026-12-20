@@ -171,7 +171,7 @@ class Command(BaseCommand):
         temporada = temporada_actual()
 
         self.stdout.write(f"Día actual: {dia_actual} | Temporada: {temporada}")
-        self.stdout.write(f"Fecha Cuba: {hoy_cuba} | Ayer: {ayer_cuba}")
+        self.stdout.write(f"Fecha operativa Cuba: {hoy_cuba}")
 
         creados = actualizados = errores = premios_ok = 0
         sin_mapeo = sorteo_no_encontrado = 0
