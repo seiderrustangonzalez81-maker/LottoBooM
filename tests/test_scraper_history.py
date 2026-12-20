@@ -14,6 +14,7 @@ from scraper import (
     extraer_resultados_texas_html,
     extraer_resultados_nj_html,
     extraer_resultados_tennessee_html,
+    extraer_resultados_ny_json,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -83,6 +84,8 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertNotIn("Tennessee 10:20 AM", URLS_MULTI)
         self.assertNotIn("Tennessee 1:20 PM", URLS_MULTI)
         self.assertNotIn("Tennessee 6:30 PM", URLS_MULTI)
+        self.assertNotIn("New York 2:30 PM", URLS_MULTI)
+        self.assertNotIn("New York 10:30 PM", URLS_MULTI)
         total_urls = sum(
             len(urls)
             for juegos in URLS_MULTI.values()
@@ -97,7 +100,7 @@ class ScraperHistoryTests(unittest.TestCase):
             + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
         )
 
-        self.assertEqual(total_urls, 10)
+        self.assertEqual(total_urls, 6)
         self.assertLessEqual(worst_case_seconds, 15 * 60)
 
 
@@ -153,6 +156,11 @@ class ScraperHistoryTests(unittest.TestCase):
         html = '<div>SEARCH FOR WINNING NUMBERS BY DATE</div><div>Sat, December 19, 2026</div><div>Draw Results</div><div>Wild Ball</div><div>Total Payout</div><div>morning</div><div>5</div><div>6</div><div>0</div><div>4</div><div>Total Payout:$12,625</div><div>midday</div><div>7</div><div>4</div><div>6</div><div>8</div><div>Total Payout:$21,570</div><div>evening</div><div>9</div><div>6</div><div>3</div><div>8</div><div>Total Payout:$77,590</div>'
         rows = extraer_resultados_tennessee_html(html, 3)
         self.assertEqual(rows, [{"fecha_local": "2026-12-19", "draw": "morning", "numero": "560"}, {"fecha_local": "2026-12-19", "draw": "midday", "numero": "746"}, {"fecha_local": "2026-12-19", "draw": "evening", "numero": "963"}])
+
+
+    def test_new_york_official_dataset_parser_keeps_pick3_and_win4_leading_zeroes(self):
+        data = [{"draw_date": "2026-12-19T00:00:00.000", "midday_daily": "023", "evening_daily": "674", "midday_win_4": "0789", "evening_win_4": "7488"}]
+        self.assertEqual(extraer_resultados_ny_json(data), [{"fecha_local": "2026-12-19", "midday_pick3": "023", "midday_pick4": "0789", "evening_pick3": "674", "evening_pick4": "7488"}])
 
     def test_reads_published_spanish_date_from_enloteria(self):
         from bs4 import BeautifulSoup
