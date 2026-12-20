@@ -7,6 +7,7 @@ import json
 import unicodedata
 from pathlib import Path
 import unittest
+from datetime import date, datetime, timedelta, timezone
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,22 @@ def load_catalog_names():
 
 
 class ResultAliasTests(unittest.TestCase):
+
+    def test_importer_uses_the_same_operational_day_boundary_as_scraper(self):
+        tree = ast.parse(IMPORTER.read_text(encoding="utf-8"))
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "fecha_operativa_cuba"
+        )
+        namespace = {"timedelta": timedelta}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(IMPORTER), "exec"), namespace)
+        operational_date = namespace["fecha_operativa_cuba"]
+
+        before_boundary = datetime(2026, 12, 21, 0, 59, tzinfo=timezone.utc)
+        at_boundary = datetime(2026, 12, 21, 1, 0, tzinfo=timezone.utc)
+        self.assertEqual(operational_date(before_boundary), date(2026, 12, 20))
+        self.assertEqual(operational_date(at_boundary), date(2026, 12, 21))
+
     def test_high_confidence_source_aliases_target_the_expected_draw(self):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         expected = {
