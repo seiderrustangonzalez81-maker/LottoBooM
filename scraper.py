@@ -86,13 +86,12 @@ ALIAS_SORTEOS = {
     "la primera": "Primera",
     "florida 1:35 pm": "Florida 1:30 PM",
     "florida 9:50 pm": "Florida 9:45 PM",
+    "texas 10:12 pm": "Texas 11 PM",
 }
 
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
 
 URLS_MULTI = {
-    "Texas 1:20 PM": {"pick3": ["https://www.lotteryusa.com/texas/midday-pick-3/"]},
-    "Texas 10:12 PM": {"pick3": ["https://www.lotteryusa.com/texas/pick-3/"]},
     "New York 2:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/midday-numbers/"],
         "pick4": ["https://www.lotteryusa.com/new-york/midday-win-4/"]},
     "New York 10:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/numbers/"],
@@ -138,6 +137,11 @@ FLORIDA_PDF_URLS = {
     "pick3": "https://files.floridalottery.com/exptkt/pick3_winning-numbers-history.pdf",
     "pick4": "https://files.floridalottery.com/exptkt/pick4_winning-numbers-history.pdf",
     "pick5": "https://files.floridalottery.com/exptkt/pick5_winning-numbers-history.pdf",
+}
+
+TEXAS_OFFICIAL_URLS = {
+    "pick3": "https://www.texaslottery.com/export/sites/lottery/Games/Pick_3/",
+    "pick4": "https://www.texaslottery.com/export/sites/lottery/Games/Daily_4/",
 }
 
 NOMBRES_IGNORADOS = {
@@ -489,6 +493,73 @@ def scrape_florida_oficial():
     return [registro for registro in resultados.values() if any(registro[j] for j in por_juego)]
 
 
+
+def extraer_resultados_texas_html(html, cantidad):
+    """Lee la tabla oficial de Texas Lottery: Morning, Day, Evening y Night."""
+    soup = BeautifulSoup(html, "html.parser")
+    filas = []
+    for tabla in soup.find_all("table"):
+        encabezado = tabla.get_text(" ", strip=True).casefold()
+        if "morning winning numbers" not in encabezado or "night winning numbers" not in encabezado:
+            continue
+        for fila in tabla.find_all("tr"):
+            celdas = fila.find_all("td")
+            if len(celdas) < 9:
+                continue
+            fecha_match = re.search(r"\b(\d{1,2}/\d{1,2}/\d{4})\b", celdas[0].get_text(" ", strip=True))
+            if not fecha_match:
+                continue
+            resultados = {}
+            for nombre, indice in (("morning", 1), ("day", 3), ("evening", 5), ("night", 7)):
+                numero = "".join(re.findall(r"\d", celdas[indice].get_text(" ", strip=True)))
+                resultados[nombre] = numero if len(numero) == cantidad else ""
+            if any(resultados.values()):
+                fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
+                filas.append({"fecha_local": fecha_iso, **resultados})
+        if filas:
+            return filas
+    return filas
+
+
+def scrape_texas_oficial():
+    """Obtiene Pick 3 y Daily 4 directamente de Texas Lottery."""
+    resultados = {}
+    por_juego = {"pick3": 3, "pick4": 4}
+    sorteos = {
+        "morning": "Texas 11 AM",
+        "day": "Texas 1:20 PM",
+        "evening": "Texas 7 PM",
+        "night": "Texas 11 PM",
+    }
+    for juego, url in TEXAS_OFFICIAL_URLS.items():
+        try:
+            respuesta = requests.get(url, timeout=(10, 30), headers={"User-Agent": "LottoBooM results checker/1.0"})
+            respuesta.raise_for_status()
+            filas = extraer_resultados_texas_html(respuesta.text, por_juego[juego])
+            filas_por_fecha = {fila["fecha_local"]: fila for fila in filas}
+            if not filas_por_fecha:
+                print(f"  ⚠️ Texas Lottery oficial {juego}: no se encontraron filas válidas.")
+                continue
+            for tipo, nombre in sorteos.items():
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                fila = filas_por_fecha.get(fecha_local_esperada)
+                numero = fila.get(tipo, "") if fila else ""
+                if not numero:
+                    print(f"  ⏭️ Texas {juego}/{nombre}: sin resultado oficial para {fecha_local_esperada}.")
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                    "fuente": "texas_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = numero
+                print(f"  ✅ Texas Lottery oficial {nombre} {juego}: {numero}")
+        except Exception as error:
+            print(f"  ❌ Texas Lottery oficial {juego}: {error}")
+    return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -677,6 +748,13 @@ def main():
         todos_nuevos.extend(florida)
     except Exception as error:
         print(f"Error en Florida Lottery oficial: {error}")
+
+    try:
+        texas = scrape_texas_oficial()
+        print(f"  → {len(texas)} sorteos de Texas Lottery oficial")
+        todos_nuevos.extend(texas)
+    except Exception as error:
+        print(f"Error en Texas Lottery oficial: {error}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
