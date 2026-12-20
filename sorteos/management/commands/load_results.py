@@ -41,6 +41,7 @@ MAPEO_NOMBRES = {
     "Florida 9:45 PM": "Florida 9:45 PM", "Florida 9:50 PM": "Florida 9:45 PM",
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
     "New Jersey 12:50 PM": "New Jersey 12:50 PM", "New Jersey 10:57 PM": "New Jersey 10:50 PM",
+    "New Jersey 10:50 PM": "New Jersey 10:50 PM",
     "Georgia 12:30 PM": "Georgia 12:30 PM",
     "Georgia 6:59 PM": "Georgia 7 PM",                    # ⬅️ BUG B CORREGIDO (Evening)
     "Georgia 11:34 PM": "Georgia 11:40 PM",               # ⬅️ BUG A CORREGIDO (Night)
@@ -237,7 +238,7 @@ class Command(BaseCommand):
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente in ("lotteryusa", "florida_lottery_official", "texas_lottery_official"):
+            if fuente in ("lotteryusa", "florida_lottery_official", "texas_lottery_official", "nj_lottery_official"):
                 pick2_val = item.get("pick2", "")
                 pick3_val = item.get("pick3", "")
                 pick4_val = item.get("pick4", "")
