@@ -225,6 +225,7 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertEqual(canonicalizar_nombre_sorteo("Florida 9:50 PM"), "Florida 9:45 PM")
         self.assertEqual(canonicalizar_nombre_sorteo("Texas 10:12 PM"), "Texas 11 PM")
         self.assertEqual(canonicalizar_nombre_sorteo("New Jersey 10:57 PM"), "New Jersey 10:50 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Tennessee 6:30 PM"), "Tennessee 7:20 PM")
 
 
 if __name__ == "__main__":
