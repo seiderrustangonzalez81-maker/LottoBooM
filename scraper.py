@@ -88,6 +88,7 @@ ALIAS_SORTEOS = {
     "florida 9:50 pm": "Florida 9:45 PM",
     "texas 10:12 pm": "Texas 11 PM",
     "new jersey 10:57 pm": "New Jersey 10:50 PM",
+    "tennessee 6:30 pm": "Tennessee 7:20 PM",
 }
 
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
@@ -109,20 +110,6 @@ URLS_MULTI = {
         "pick3": ["https://www.lotteryusa.com/georgia/cash-3/"],
         "pick4": ["https://www.lotteryusa.com/georgia/cash-4/"],
     },
-    # Tennessee Morning (la matriz de la app lo etiqueta 10:20 AM).
-    # LotteryUSA publica Cash 3 Morning y Cash 4 Morning.
-    "Tennessee 10:20 AM": {
-        "pick3": ["https://www.lotteryusa.com/tennessee/morning-cash-3/"],
-        "pick4": ["https://www.lotteryusa.com/tennessee/morning-cash-4/"],
-    },
-    "Tennessee 1:20 PM": {
-        "pick3": ["https://www.lotteryusa.com/tennessee/midday-cash-3/"],
-        "pick4": ["https://www.lotteryusa.com/tennessee/midday-cash-4/"],
-    },
-    "Tennessee 6:30 PM": {
-        "pick3": ["https://www.lotteryusa.com/tennessee/cash-3/"],
-        "pick4": ["https://www.lotteryusa.com/tennessee/cash-4/"],
-    },
 }
 
 FLORIDA_PDF_URLS = {
@@ -140,6 +127,11 @@ TEXAS_OFFICIAL_URLS = {
 NJ_OFFICIAL_URLS = {
     "pick3": "https://www.njlottery.com/en-us/drawgames/pick3.html",
     "pick4": "https://www.njlottery.com/en-us/drawgames/pick4.html",
+}
+
+TENNESSEE_OFFICIAL_URLS = {
+    "pick3": "https://tnlottery.com/winning-numbers/cash3/",
+    "pick4": "https://tnlottery.com/winning-numbers/cash4/",
 }
 
 NOMBRES_IGNORADOS = {
@@ -609,6 +601,71 @@ def scrape_nj_oficial():
     return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
 
 
+
+def extraer_resultados_tennessee_html(html, cantidad):
+    """Lee las tarjetas oficiales de Cash 3/Cash 4 y sus tres turnos diarios."""
+    soup = BeautifulSoup(html, "html.parser")
+    lineas = [line.strip() for line in soup.get_text("\n", strip=True).splitlines() if line.strip()]
+    inicio = next((i for i, line in enumerate(lineas) if "SEARCH FOR WINNING NUMBERS BY DATE" in line.upper()), 0)
+    filas = []
+    fecha_actual = None
+    patron_fecha = re.compile(r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\\s+([A-Za-z]+\\s+\\d{1,2},\\s+\\d{4})$", re.IGNORECASE)
+    turnos = {"morning", "midday", "evening"}
+    for indice in range(inicio, len(lineas)):
+        linea = lineas[indice]
+        fecha_match = patron_fecha.match(linea)
+        if fecha_match:
+            try:
+                fecha_actual = datetime.strptime(fecha_match.group(1), "%B %d, %Y").date().isoformat()
+            except ValueError:
+                fecha_actual = None
+            continue
+        if fecha_actual and linea.casefold() in turnos:
+            digitos = []
+            for siguiente in lineas[indice + 1:]:
+                if siguiente.casefold() in turnos or patron_fecha.match(siguiente) or "TOTAL PAYOUT" in siguiente.upper():
+                    break
+                if re.fullmatch(r"\\d", siguiente):
+                    digitos.append(siguiente)
+                elif digitos:
+                    break
+            if len(digitos) >= cantidad:
+                filas.append({"fecha_local": fecha_actual, "draw": linea.casefold(), "numero": "".join(digitos[:cantidad])})
+    return filas
+
+
+def scrape_tennessee_oficial():
+    """Obtiene Cash 3 y Cash 4 directamente de Tennessee Lottery."""
+    resultados = {}
+    por_juego = {"pick3": 3, "pick4": 4}
+    nombres = {
+        "morning": "Tennessee 10:20 AM",
+        "midday": "Tennessee 1:20 PM",
+        "evening": "Tennessee 7:20 PM",
+    }
+    for juego, url in TENNESSEE_OFFICIAL_URLS.items():
+        try:
+            respuesta = requests.get(url, timeout=(10, 30), headers={"User-Agent": "LottoBooM results checker/1.0"})
+            respuesta.raise_for_status()
+            filas = extraer_resultados_tennessee_html(respuesta.text, por_juego[juego])
+            for fila in filas:
+                nombre = nombres[fila["draw"]]
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                if fila["fecha_local"] != fecha_local_esperada:
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                    "fuente": "tennessee_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = fila["numero"]
+                print(f"  ✅ Tennessee Lottery oficial {nombre} {juego}: {fila['numero']}")
+        except Exception as error:
+            print(f"  ❌ Tennessee Lottery oficial {juego}: {error}")
+    return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -811,6 +868,13 @@ def main():
         todos_nuevos.extend(new_jersey)
     except Exception as error:
         print(f"Error en New Jersey Lottery oficial: {error}")
+
+    try:
+        tennessee = scrape_tennessee_oficial()
+        print(f"  → {len(tennessee)} sorteos de Tennessee Lottery oficial")
+        todos_nuevos.extend(tennessee)
+    except Exception as error:
+        print(f"Error en Tennessee Lottery oficial: {error}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
