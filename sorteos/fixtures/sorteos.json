@@ -948,27 +948,27 @@
     "model": "sorteos.sorteo",
     "pk": 24,
     "fields": {
-      "nombre": "Florida 1:35 PM",
+      "nombre": "Florida 1:30 PM",
       "activo": true,
-      "minutos_cierre": 10,
+      "minutos_cierre": 5,
       "horarios": {
         "invierno": {
-          "lunes": "13:35",
-          "martes": "13:35",
-          "miercoles": "13:35",
-          "jueves": "13:35",
-          "viernes": "13:35",
-          "sabado": "13:35",
-          "domingo": "13:35"
+          "lunes": "13:30",
+          "martes": "13:30",
+          "miercoles": "13:30",
+          "jueves": "13:30",
+          "viernes": "13:30",
+          "sabado": "13:30",
+          "domingo": "13:30"
         },
         "verano": {
-          "lunes": "13:35",
-          "martes": "13:35",
-          "miercoles": "13:35",
-          "jueves": "13:35",
-          "viernes": "13:35",
-          "sabado": "13:35",
-          "domingo": "13:35"
+          "lunes": "13:30",
+          "martes": "13:30",
+          "miercoles": "13:30",
+          "jueves": "13:30",
+          "viernes": "13:30",
+          "sabado": "13:30",
+          "domingo": "13:30"
         }
       },
       "origen": "americano",
@@ -1986,27 +1986,27 @@
     "model": "sorteos.sorteo",
     "pk": 49,
     "fields": {
-      "nombre": "Florida 9:50 PM",
+      "nombre": "Florida 9:45 PM",
       "activo": true,
-      "minutos_cierre": 10,
+      "minutos_cierre": 5,
       "horarios": {
         "invierno": {
-          "lunes": "21:50",
-          "martes": "21:50",
-          "miercoles": "21:50",
-          "jueves": "21:50",
-          "viernes": "21:50",
-          "sabado": "21:50",
-          "domingo": "21:50"
+          "lunes": "21:45",
+          "martes": "21:45",
+          "miercoles": "21:45",
+          "jueves": "21:45",
+          "viernes": "21:45",
+          "sabado": "21:45",
+          "domingo": "21:45"
         },
         "verano": {
-          "lunes": "21:50",
-          "martes": "21:50",
-          "miercoles": "21:50",
-          "jueves": "21:50",
-          "viernes": "21:50",
-          "sabado": "21:50",
-          "domingo": "21:50"
+          "lunes": "21:45",
+          "martes": "21:45",
+          "miercoles": "21:45",
+          "jueves": "21:45",
+          "viernes": "21:45",
+          "sabado": "21:45",
+          "domingo": "21:45"
         }
       },
       "origen": "americano",
