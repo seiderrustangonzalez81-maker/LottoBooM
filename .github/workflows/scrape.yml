@@ -26,7 +26,10 @@ jobs:
       - name: Validate scraper startup
         run: |
           python -m py_compile scraper.py
+          python -m py_compile sorteos/management/commands/load_results.py
           python scripts/check_scraper_startup.py
+          python -m unittest discover -s tests -v
+          python -m unittest scripts/test_result_aliases.py -v
 
   scrape:
     if: github.event_name != 'pull_request'
@@ -57,6 +60,7 @@ jobs:
       - name: Validate scraper startup
         run: |
           python -m py_compile scraper.py
+          python -m py_compile sorteos/management/commands/load_results.py
           python scripts/check_scraper_startup.py
 
       - name: Run scraper
