@@ -592,7 +592,12 @@ def main():
         if nombre and fecha:
             r["sorteo_nombre"] = nombre
             clave = f"{nombre}|{fecha}"
-            dic[clave] = r
+            # Si varios nombres de origen se normalizan al mismo sorteo,
+            # combinar sus campos en lugar de perder el registro anterior.
+            if clave in dic:
+                dic[clave] = combinar_resultados(dic[clave], r)
+            else:
+                dic[clave] = r
 
     for nuevo in todos_nuevos:
         fecha = nuevo.get("fecha")
