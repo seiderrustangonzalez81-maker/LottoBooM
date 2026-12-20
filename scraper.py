@@ -2,6 +2,7 @@ import json
 import os
 import time
 import re
+from io import BytesIO
 import requests
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -90,18 +91,6 @@ ALIAS_SORTEOS = {
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
 
 URLS_MULTI = {
-    "Florida 1:30 PM": {
-        "pick2": ["https://www.lotteryusa.com/florida/pick-2-midday/"],
-        "pick3": ["https://www.lotteryusa.com/florida/midday-pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/florida/midday-pick-4/"],
-        "pick5": ["https://www.lotteryusa.com/florida/pick-5-midday/"],
-    },
-    "Florida 9:45 PM": {
-        "pick2": ["https://www.lotteryusa.com/florida/pick-2/"],
-        "pick3": ["https://www.lotteryusa.com/florida/pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/florida/pick-4/"],
-        "pick5": ["https://www.lotteryusa.com/florida/pick-5/"],
-    },
     "Texas 1:20 PM": {"pick3": ["https://www.lotteryusa.com/texas/midday-pick-3/"]},
     "Texas 10:12 PM": {"pick3": ["https://www.lotteryusa.com/texas/pick-3/"]},
     "New York 2:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/midday-numbers/"],
@@ -143,6 +132,14 @@ URLS_MULTI = {
         "pick4": ["https://www.lotteryusa.com/tennessee/cash-4/"],
     },
 }
+
+FLORIDA_PDF_URLS = {
+    "pick2": "https://files.floridalottery.com/exptkt/pick2_winning-numbers-history.pdf",
+    "pick3": "https://files.floridalottery.com/exptkt/pick3_winning-numbers-history.pdf",
+    "pick4": "https://files.floridalottery.com/exptkt/pick4_winning-numbers-history.pdf",
+    "pick5": "https://files.floridalottery.com/exptkt/pick5_winning-numbers-history.pdf",
+}
+
 NOMBRES_IGNORADOS = {
     "Georgia Día", "Georgia Tarde", "Florida Tarde", "Florida Noche",
     "New York Tarde", "New Jersey Tarde", "Texas Tarde", "Tennessee Día",
@@ -421,6 +418,77 @@ def _extraer_numeros_lotteryusa(tarjeta):
     return []
 
 # ⬅️ CORREGIDO: ahora recibe `page` de Playwright y navega con él (evita los 403)
+
+def extraer_resultados_florida_pdf_texto(texto, cantidad):
+    """Extrae la fila más reciente Midday/Evening del PDF oficial de Florida Lottery."""
+    fechas = list(re.finditer(r"\\b(\\d{1,2}/\\d{1,2}/\\d{4})\\b", texto))
+    for indice, fecha_match in enumerate(fechas):
+        fin = fechas[indice + 1].start() if indice + 1 < len(fechas) else len(texto)
+        segmento = texto[fecha_match.end():fin]
+        fila = re.match(r"\\s*(.*?)\\s+FB\\s+(\\d)(?:\\s+(.*?)\\s+FB\\s+(\\d))?", segmento, re.IGNORECASE | re.DOTALL)
+        if not fila:
+            continue
+        midday = "".join(re.findall(r"\\d", fila.group(1)))
+        evening = "".join(re.findall(r"\\d", fila.group(3) or ""))
+        if len(midday) != cantidad:
+            continue
+        if len(evening) != cantidad:
+            evening = ""
+        try:
+            fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
+        except ValueError:
+            continue
+        return {"fecha_local": fecha_iso, "midday": midday, "evening": evening}
+    return None
+
+
+def scrape_florida_oficial():
+    """Lee los PDFs de resultados publicados por Florida Lottery; no usa el agregador."""
+    from pypdf import PdfReader
+
+    resultados = {}
+    por_juego = {"pick2": 2, "pick3": 3, "pick4": 4, "pick5": 5}
+    for juego, url in FLORIDA_PDF_URLS.items():
+        try:
+            respuesta = requests.get(
+                url,
+                timeout=(10, 30),
+                headers={"User-Agent": "LottoBooM results checker/1.0"},
+            )
+            respuesta.raise_for_status()
+            lector = PdfReader(BytesIO(respuesta.content))
+            texto = lector.pages[0].extract_text() or ""
+            extraido = extraer_resultados_florida_pdf_texto(texto, por_juego[juego])
+            if not extraido:
+                print(f"  ⚠️ Florida oficial {juego}: no se pudo interpretar la primera fila del PDF.")
+                continue
+
+            for nombre, columna in (("Florida 1:30 PM", "midday"), ("Florida 9:45 PM", "evening")):
+                numero = extraido[columna]
+                if not numero:
+                    continue
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                if extraido["fecha_local"] != fecha_local_esperada:
+                    print(
+                        f"  ⏭️ Florida {juego}/{nombre}: PDF={extraido['fecha_local']}, "
+                        f"se esperaba fecha local {fecha_local_esperada}."
+                    )
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre,
+                    "fecha": fecha_cuba,
+                    "fuente": "florida_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = numero
+                print(f"  ✅ Florida Lottery oficial {nombre} {juego}: {numero}")
+        except Exception as error:
+            print(f"  ❌ Florida Lottery oficial {juego}: {error}")
+
+    return [registro for registro in resultados.values() if any(registro[j] for j in por_juego)]
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -442,7 +510,7 @@ def scrape_lotteryusa(page):
                 if exito_juego:
                     break
                 # Dos intentos por URL con presupuesto acotado. La matriz actual tiene
-                # 30 URLs; los límites se prueban en tests para dejar margen
+                # 22 URLs; los límites se prueban en tests para dejar margen
                 # al resto de fuentes dentro del timeout de Actions.
                 for intento in range(LOTTERYUSA_MAX_ATTEMPTS):
                     try:
@@ -602,6 +670,13 @@ def main():
     print(f"Fecha operativa Cuba: {dia_operativo} (01:00–00:59)")
     print(f"Fecha Este: {hoy_et}")
     print("===============================")
+
+    try:
+        florida = scrape_florida_oficial()
+        print(f"  → {len(florida)} sorteos de Florida Lottery oficial")
+        todos_nuevos.extend(florida)
+    except Exception as error:
+        print(f"Error en Florida Lottery oficial: {error}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
