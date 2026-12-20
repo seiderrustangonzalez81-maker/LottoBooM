@@ -526,11 +526,23 @@
     "fecha": "2026-12-19",
     "fuente": "lotteryusa",
     "pick2": "",
-    "pick3": "",
+    "pick3": "814",
     "pick4": "5424",
     "pick5": "",
-    "fijo": "",
+    "fijo": "14",
     "corrido_1": "54",
     "corrido_2": "24"
+  },
+  {
+    "sorteo_nombre": "Texas 10:12 PM",
+    "fecha": "2026-12-19",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "490",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "90",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
