@@ -37,7 +37,7 @@ URL_QUEMAITO = "https://enloteria.com/resultados-el-quemaito-mayor-hoy"
 URL_QUINIELON = "https://enloteria.com/resultados-el-quinielon-dia-hoy"
 ARCHIVO_JSON = "resultados.json"
 
-# Presupuesto por página de LotteryUSA. Con las 30 URLs actuales,
+# Presupuesto por página de LotteryUSA. Con las 22 URLs actuales,
 # dos intentos y una pausa entre intentos, el peor caso de navegación
 # queda por debajo de 15 minutos y deja margen para las otras fuentes.
 LOTTERYUSA_MAX_ATTEMPTS = 2
