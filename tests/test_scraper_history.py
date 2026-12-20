@@ -47,6 +47,16 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertEqual(result[0]["pick4"], "4567")
         self.assertEqual(result[0]["pick5"], "98765")
 
+
+    def test_legacy_florida_result_merges_into_corrected_draw_without_losing_fields(self):
+        historical = [{"sorteo_nombre": "Florida 1:35 PM", "fecha": "2026-12-20", "pick3": "123"}]
+        incoming = [{"sorteo_nombre": "Florida 1:30 PM", "fecha": "2026-12-20", "pick4": "4567"}]
+        result = fusionar_historico(historical, incoming, "2026-12-20")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["sorteo_nombre"], "Florida 1:30 PM")
+        self.assertEqual(result[0]["pick3"], "123")
+        self.assertEqual(result[0]["pick4"], "4567")
+
     def test_rejects_new_records_outside_current_operational_day(self):
         incoming = [
             {"sorteo_nombre": "Florida 1:30 PM", "fecha": "2026-12-19", "pick3": "123"},
@@ -60,6 +70,8 @@ class ScraperHistoryTests(unittest.TestCase):
 
 
     def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
+        self.assertIn("Florida 1:30 PM", URLS_MULTI)
+        self.assertIn("Florida 9:45 PM", URLS_MULTI)
         total_urls = sum(
             len(urls)
             for juegos in URLS_MULTI.values()
