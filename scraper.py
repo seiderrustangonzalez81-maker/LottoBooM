@@ -315,10 +315,17 @@ def scrape_especifica(page, url, nombre_forzado):
             # "Mayor" describe el nombre comercial de la página, no la hora
             # del sorteo. Interpretarlo como 21:00 desplaza Quemaito al día
             # operativo anterior durante la mañana y descarta el resultado.
-            nombre_para_fecha = (
-                "Quemaito" if nombre_forzado.casefold() == "el quemaito mayor".casefold()
-                else nombre_forzado
-            )
+            nombre_normalizado = nombre_forzado.casefold()
+            if nombre_normalizado == "el quemaito mayor":
+                nombre_para_fecha = "Quemaito"
+            elif nombre_normalizado == "el quinielon dia":
+                # La etiqueta "Día" no representa una hora de las 12:00.
+                # El fixture sitúa Quinielón a las 11:00 en invierno y 12:00
+                # en verano; usar el nombre comercial evita restar un día
+                # durante la hora posterior al sorteo de invierno.
+                nombre_para_fecha = "Quinielón"
+            else:
+                nombre_para_fecha = nombre_forzado
             return [{
                 "sorteo_nombre": nombre_forzado,
                 "numeros": numeros,
