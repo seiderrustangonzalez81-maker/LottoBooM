@@ -68,6 +68,10 @@ def temporada_actual():
     # No aplicar cambio de horario para sorteos del Caribe.
     return 'verano'
 
+def fecha_operativa_cuba(ahora_cuba):
+    """Día operativo compartido con scraper.py: 01:00 a 00:59 del día siguiente."""
+    return (ahora_cuba - timedelta(hours=1)).date()
+
 def sorteo_corre_hoy(sorteo, dia_actual, temporada):
     horarios = sorteo.horarios
     if not horarios or not isinstance(horarios, dict): return True
@@ -162,8 +166,7 @@ class Command(BaseCommand):
 
         mapeo_normalizado = {normalizar_texto(k): v for k, v in MAPEO_NOMBRES.items()}
         ahora_cuba = datetime.now(TZ_CUBA)
-        hoy_cuba = ahora_cuba.date()
-        ayer_cuba = hoy_cuba - timedelta(days=1)
+        hoy_cuba = fecha_operativa_cuba(ahora_cuba)
         dia_actual = DIAS_ES[ahora_cuba.weekday()]
         temporada = temporada_actual()
 
@@ -223,7 +226,7 @@ class Command(BaseCommand):
             else:  # lotteryusa y otras
                 if fecha != hoy_cuba:
                     self.stdout.write(self.style.WARNING(
-                        f"⏭️ Descartado {nombre_web} [{fecha}] (usa, no es hoy ni ayer)"
+                        f"⏭️ Descartado {nombre_web} [{fecha}] (no pertenece al día operativo {hoy_cuba})"
                     ))
                     continue
 
