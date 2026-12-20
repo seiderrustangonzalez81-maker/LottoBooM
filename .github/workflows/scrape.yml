@@ -26,6 +26,7 @@ jobs:
       - name: Validate scraper startup
         run: |
           python -m py_compile scraper.py
+          python -m py_compile sorteos/management/commands/auditar_formas_sorteos.py
           python scripts/check_scraper_startup.py
 
   scrape:
