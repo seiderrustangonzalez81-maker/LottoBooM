@@ -544,43 +544,54 @@ def main():
             print(f"⚠️ No se pudo leer JSON previo: {e}")
             guardados = []
 
-    # Un único día operativo Cuba: desde 01:00 inclusive hasta 00:59
-    # del día calendario siguiente. No mezclar registros de días operativos.
+    # Conservar todo el histórico ya guardado. El filtro por día operativo
+    # se aplica únicamente a los resultados nuevos, no al archivo existente.
     fechas_validas = {dia_operativo}
     dic = {}
     for r in guardados:
-        if r.get("fecha") in fechas_validas and r.get("sorteo_nombre"):
-            clave = f"{r['sorteo_nombre']}|{r['fecha']}"
+        if not isinstance(r, dict):
+            continue
+        nombre = r.get("sorteo_nombre")
+        fecha = r.get("fecha")
+        if nombre and fecha:
+            clave = f"{nombre}|{fecha}"
             dic[clave] = r
 
     for nuevo in todos_nuevos:
         fecha = nuevo.get("fecha")
+        nombre = nuevo.get("sorteo_nombre")
         if fecha not in fechas_validas:
-            print(f"⏭️ Fecha demasiado antigua/futura: {nuevo.get('sorteo_nombre')} | {fecha}")
+            print(f"⏭️ Fecha fuera del día operativo: {nombre} | {fecha}")
             continue
-        clave = f"{nuevo['sorteo_nombre']}|{fecha}"
+        if not nombre:
+            print("⏭️ Resultado nuevo sin nombre de sorteo; se omite.")
+            continue
+        clave = f"{nombre}|{fecha}"
         if clave in dic:
             dic[clave] = combinar_resultados(dic[clave], nuevo)
         else:
             dic[clave] = nuevo
 
-    finales_filtrados = list(dic.values())
-    if not finales_filtrados:
-        print("⚠️ No hay resultados de la fecha actual para guardar. Se conserva JSON previo.")
+    resultados_finales = list(dic.values())
+    if not resultados_finales:
+        print("⚠️ No hay resultados válidos para guardar. Se conserva JSON previo.")
         raise SystemExit(1)
 
     # Escritura atómica: evita dejar un JSON truncado si la ejecución falla.
     archivo_temporal = ARCHIVO_JSON + ".tmp"
     with open(archivo_temporal, "w", encoding="utf-8") as f:
-        json.dump(finales_filtrados, f, ensure_ascii=False, indent=2)
+        json.dump(resultados_finales, f, ensure_ascii=False, indent=2)
     os.replace(archivo_temporal, ARCHIVO_JSON)
 
-    print(f"✅ Guardados {len(finales_filtrados)} resultados del día operativo Cuba ({dia_operativo}; ventana 01:00–00:59).")
+    actuales = sum(1 for r in resultados_finales if r.get("fecha") == dia_operativo)
+    historicos = len(resultados_finales) - actuales
+    print(f"✅ Guardados {actuales} resultados del día operativo Cuba ({dia_operativo}; ventana 01:00–00:59).")
+    print(f"📚 Histórico conservado: {historicos} registros de días anteriores.")
     print("\n=== RESUMEN ===")
-    print(f"Total sorteos en JSON: {len(finales_filtrados)}")
+    print(f"Total registros en JSON: {len(resultados_finales)}")
     print(f"Fecha Cuba: {hoy_cuba}")
     print(f"Fecha ET: {hoy_et}")
-    informar_cobertura(finales_filtrados)
+    informar_cobertura([r for r in resultados_finales if r.get("fecha") == dia_operativo])
 
 if __name__ == "__main__":
     main()
