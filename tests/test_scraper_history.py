@@ -96,6 +96,9 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertEqual(canonicalizar_nombre_sorteo("Anguilla 8AM"), "Anguila 8 AM")
         self.assertEqual(canonicalizar_nombre_sorteo("El Quemaito Mayor"), "Quemaito")
         self.assertEqual(canonicalizar_nombre_sorteo("El Quinielon Dia"), "Quinielón")
+        self.assertEqual(canonicalizar_nombre_sorteo("King Lottery Día"), "King Lottery 12:30 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("La Suerte"), "Suerte 12:30 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Real"), "Real 12:50 PM")
 
 
 if __name__ == "__main__":
