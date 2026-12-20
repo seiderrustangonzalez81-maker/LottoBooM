@@ -421,15 +421,15 @@ def _extraer_numeros_lotteryusa(tarjeta):
 
 def extraer_resultados_florida_pdf_texto(texto, cantidad):
     """Extrae la fila más reciente Midday/Evening del PDF oficial de Florida Lottery."""
-    fechas = list(re.finditer(r"\\b(\\d{1,2}/\\d{1,2}/\\d{4})\\b", texto))
+    fechas = list(re.finditer(r"\b(\d{1,2}/\d{1,2}/\d{4})\b", texto))
     for indice, fecha_match in enumerate(fechas):
         fin = fechas[indice + 1].start() if indice + 1 < len(fechas) else len(texto)
         segmento = texto[fecha_match.end():fin]
-        fila = re.match(r"\\s*(.*?)\\s+FB\\s+(\\d)(?:\\s+(.*?)\\s+FB\\s+(\\d))?", segmento, re.IGNORECASE | re.DOTALL)
+        fila = re.match(r"\s*(.*?)\s+FB\s+(\d)(?:\s+(.*?)\s+FB\s+(\d))?", segmento, re.IGNORECASE | re.DOTALL)
         if not fila:
             continue
-        midday = "".join(re.findall(r"\\d", fila.group(1)))
-        evening = "".join(re.findall(r"\\d", fila.group(3) or ""))
+        midday = "".join(re.findall(r"\d", fila.group(1)))
+        evening = "".join(re.findall(r"\d", fila.group(3) or ""))
         if len(midday) != cantidad:
             continue
         if len(evening) != cantidad:
