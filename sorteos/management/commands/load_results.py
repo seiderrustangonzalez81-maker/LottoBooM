@@ -236,7 +236,7 @@ class Command(BaseCommand):
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente == "lotteryusa":
+            if fuente in ("lotteryusa", "florida_lottery_official"):
                 pick2_val = item.get("pick2", "")
                 pick3_val = item.get("pick3", "")
                 pick4_val = item.get("pick4", "")
