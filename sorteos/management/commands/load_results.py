@@ -171,6 +171,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Fecha Cuba: {hoy_cuba} | Ayer: {ayer_cuba}")
 
         creados = actualizados = errores = premios_ok = 0
+        sin_mapeo = sorteo_no_encontrado = 0
 
         # PRIMERA PASADA: identificar qué sorteos tienen datos de enloteria en este JSON
         sorteos_con_enloteria = set()
@@ -189,10 +190,19 @@ class Command(BaseCommand):
 
             nombre_db = (MAPEO_NOMBRES.get(nombre_web) or mapeo_normalizado.get(normalizar_texto(nombre_web)))
             if not nombre_db:
+                sin_mapeo += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⚠️ Resultado omitido: no existe alias para '{nombre_web}'."
+                ))
                 continue
 
             sorteo = Sorteo.objects.filter(nombre__iexact=nombre_db).first()
             if not sorteo:
+                sorteo_no_encontrado += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⚠️ Resultado omitido: el alias '{nombre_web}' apunta a "
+                    f"'{nombre_db}', pero ese sorteo no existe en la base de datos."
+                ))
                 continue
             if not sorteo_corre_hoy(sorteo, dia_actual, temporada):
                 continue
@@ -302,7 +312,9 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(f"❌ Error procesando '{nombre_web}': {str(e)}"))
 
         self.stdout.write(self.style.SUCCESS(
-            f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, Premios OK={premios_ok}, Errores={errores}"
+            f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, "
+            f"Premios OK={premios_ok}, Errores={errores}, "
+            f"Sin mapeo={sin_mapeo}, Sorteo no encontrado={sorteo_no_encontrado}"
         ))
 
 if __name__ == "__main__":
