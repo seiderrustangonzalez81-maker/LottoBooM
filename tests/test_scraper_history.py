@@ -11,6 +11,7 @@ from scraper import (
     canonicalizar_nombre_sorteo,
     extraer_fecha_resultado_enloteria,
     extraer_resultados_florida_pdf_texto,
+    extraer_resultados_texas_html,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -73,6 +74,8 @@ class ScraperHistoryTests(unittest.TestCase):
     def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
         self.assertNotIn("Florida 1:30 PM", URLS_MULTI)
         self.assertNotIn("Florida 9:45 PM", URLS_MULTI)
+        self.assertNotIn("Texas 1:20 PM", URLS_MULTI)
+        self.assertNotIn("Texas 10:12 PM", URLS_MULTI)
         total_urls = sum(
             len(urls)
             for juegos in URLS_MULTI.values()
@@ -87,7 +90,7 @@ class ScraperHistoryTests(unittest.TestCase):
             + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
         )
 
-        self.assertEqual(total_urls, 22)
+        self.assertEqual(total_urls, 20)
         self.assertLessEqual(worst_case_seconds, 15 * 60)
 
 
@@ -125,6 +128,12 @@ class ScraperHistoryTests(unittest.TestCase):
         by_date = {row["fecha_local"]: row for row in rows}
         self.assertEqual(by_date["2026-12-20"]["midday"], "073")
         self.assertEqual(by_date["2026-12-19"]["evening"], "705")
+
+
+    def test_texas_official_parser_extracts_four_draws_and_preserves_leading_zeroes(self):
+        html = '<table><tr><th>Draw Date</th><th>Morning Winning Numbers</th><th>FIREBALL</th><th>Day Winning Numbers</th><th>FIREBALL</th><th>Evening Winning Numbers</th><th>FIREBALL</th><th>Night Winning Numbers</th><th>FIREBALL</th></tr><tr><td>12/19/2026</td><td>0 - 5 - 1</td><td>6</td><td>0 - 2 - 3</td><td>1</td><td>4 - 0 - 8</td><td>2</td><td>0 - 0 - 7</td><td>5</td></tr></table>'
+        rows = extraer_resultados_texas_html(html, 3)
+        self.assertEqual(rows, [{"fecha_local": "2026-12-19", "morning": "051", "day": "023", "evening": "408", "night": "007"}])
 
     def test_reads_published_spanish_date_from_enloteria(self):
         from bs4 import BeautifulSoup
