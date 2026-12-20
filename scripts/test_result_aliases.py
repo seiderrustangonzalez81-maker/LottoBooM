@@ -58,6 +58,18 @@ class ResultAliasTests(unittest.TestCase):
         self.assertEqual(operational_date(before_boundary), date(2026, 12, 20))
         self.assertEqual(operational_date(at_boundary), date(2026, 12, 21))
 
+
+    def test_florida_catalog_uses_official_times_and_five_minute_close(self):
+        records = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        expected = {"Florida 1:30 PM": ("13:30", 5), "Florida 9:45 PM": ("21:45", 5)}
+        by_name = {record.get("fields", {}).get("nombre"): record.get("fields", {}) for record in records}
+        for name, (hour, close_minutes) in expected.items():
+            with self.subTest(draw=name):
+                fields = by_name[name]
+                self.assertEqual(fields.get("minutos_cierre"), close_minutes)
+                for season in ("invierno", "verano"):
+                    self.assertEqual(set(fields["horarios"][season].values()), {hour})
+
     def test_high_confidence_source_aliases_target_the_expected_draw(self):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         expected = {
