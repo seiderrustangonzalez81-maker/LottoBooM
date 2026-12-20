@@ -9,9 +9,9 @@ on:
     branches: [main]
 
 concurrency:
-  # Las validaciones de cada PR no deben competir con el scraper de main.
-  # Los eventos schedule/workflow_dispatch mantienen el grupo de producción.
-  group: scrape-loterias-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  # Separar PR, ejecuciones manuales y agenda para que los disparos manuales
+  # no reemplacen ejecuciones programadas que esperan un runner.
+  group: scrape-loterias-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'schedule' && 'schedule' || 'manual') }}
   cancel-in-progress: false
 
 jobs:
