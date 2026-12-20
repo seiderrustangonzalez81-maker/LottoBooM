@@ -402,11 +402,13 @@ def scrape_lotteryusa(page):
             for url in urls:
                 if exito_juego:
                     break
-                for intento in range(3):
+                # Dos intentos con presupuesto acotado: evita que 26 páginas
+                # multipliquen los reintentos hasta superar el timeout del workflow.
+                for intento in range(2):
                     try:
-                        # ⬅️ CORREGIDO: Playwright en vez de requests
-                        page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                        page.wait_for_timeout(3000)  # pausa para JS
+                        # Playwright espera DOM listo; pausa breve para hidratar la tarjeta.
+                        page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                        page.wait_for_timeout(2000)
                         soup = BeautifulSoup(page.content(), 'html.parser')
                         tarjeta = _extraer_tarjeta_lotteryusa(soup)
                         if not tarjeta:
@@ -418,7 +420,7 @@ def scrape_lotteryusa(page):
                         # NO contra "hoy en ET". Permite capturar el sorteo nocturno
                         # de Georgia (11:34 PM) aunque el run caiga después de medianoche.
                         if fecha_tarjeta != fecha_esperada_local:
-                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/3.")
+                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/2.")
                             time.sleep(2)
                             continue
 
@@ -449,7 +451,7 @@ def scrape_lotteryusa(page):
                         exito_total = True
                         break
                     except Exception as e:
-                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1} ({url}): {e}")
+                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1}/2 ({url}): {e}")
                         time.sleep(2)
 
         if exito_total:
