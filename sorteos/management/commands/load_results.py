@@ -46,6 +46,8 @@ MAPEO_NOMBRES = {
     "Georgia 6:59 PM": "Georgia 7 PM",                    # ⬅️ BUG B CORREGIDO (Evening)
     "Georgia 11:34 PM": "Georgia 11:40 PM",               # ⬅️ BUG A CORREGIDO (Night)
     "Tennessee 10:20 AM": "Tennessee 10:20 AM", "Tennessee 1:20 PM": "Tennessee 1:20 PM", "Tennessee 6:30 PM": "Tennessee 7:20 PM",
+    "Tennessee 10:20 AM": "Tennessee 10:20 AM", "Tennessee 1:20 PM": "Tennessee 1:20 PM",
+    "Tennessee 7:20 PM": "Tennessee 7:20 PM",
 
     # USA - Enloteria (Fallback para Fijo y Corridos)
     "Florida Tarde": "Florida 9:45 PM",
@@ -238,7 +240,7 @@ class Command(BaseCommand):
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente in ("lotteryusa", "florida_lottery_official", "texas_lottery_official", "nj_lottery_official"):
+            if fuente in ("lotteryusa", "florida_lottery_official", "texas_lottery_official", "nj_lottery_official", "tennessee_lottery_official"):
                 pick2_val = item.get("pick2", "")
                 pick3_val = item.get("pick3", "")
                 pick4_val = item.get("pick4", "")
