@@ -10,6 +10,7 @@ from scraper import (
     URLS_MULTI,
     canonicalizar_nombre_sorteo,
     extraer_fecha_resultado_enloteria,
+    extraer_resultados_florida_pdf_texto,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -86,9 +87,32 @@ class ScraperHistoryTests(unittest.TestCase):
             + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
         )
 
-        self.assertEqual(total_urls, 30)
+        self.assertEqual(total_urls, 22)
         self.assertLessEqual(worst_case_seconds, 15 * 60)
 
+
+
+    def test_florida_official_pdf_parser_reads_midday_and_evening_and_keeps_leading_zeroes(self):
+        text = (
+            "FLORIDA LOTTERY\\nPICK 2\\nLast Queried: 12/20/2026\\n"
+            "Draw Date Midday Evening\\n"
+            "12/19/2026 0 - 4 FB 8 1 - 2 FB 3\\n"
+        )
+        result = extraer_resultados_florida_pdf_texto(text, 2)
+        self.assertEqual(result, {
+            "fecha_local": "2026-12-19",
+            "midday": "04",
+            "evening": "12",
+        })
+
+    def test_florida_official_pdf_parser_accepts_midday_before_evening_is_published(self):
+        text = "12/20/2026 0 - 7 - 3 FB 2\\n"
+        result = extraer_resultados_florida_pdf_texto(text, 3)
+        self.assertEqual(result, {
+            "fecha_local": "2026-12-20",
+            "midday": "073",
+            "evening": "",
+        })
 
     def test_reads_published_spanish_date_from_enloteria(self):
         from bs4 import BeautifulSoup
