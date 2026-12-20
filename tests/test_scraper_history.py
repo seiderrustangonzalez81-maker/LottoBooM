@@ -10,6 +10,7 @@ from scraper import (
     URLS_MULTI,
     canonicalizar_nombre_sorteo,
     extraer_fecha_resultado_enloteria,
+    extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
 )
@@ -88,6 +89,33 @@ class ScraperHistoryTests(unittest.TestCase):
             with self.subTest(html=html):
                 soup = BeautifulSoup(html, "html.parser")
                 self.assertEqual(extraer_fecha_resultado_enloteria(soup), expected)
+
+
+    def test_specific_enloteria_pages_keep_only_latest_single_number(self):
+        from bs4 import BeautifulSoup
+
+        html = """
+        <section>
+          <h5>El Quemaito Mayor</h5>
+          <span>Domingo 20 de diciembre, 2026</span>
+          <span class="result-number">68</span>
+        </section>
+        <section>
+          <h5>El Quemaito Mayor</h5>
+          <span>Sábado 19 de diciembre, 2026</span>
+          <span class="result-number">36</span>
+        </section>
+        <section>
+          <h5>El Quemaito Mayor</h5>
+          <span>Viernes 18 de diciembre, 2026</span>
+          <span class="result-number">02</span>
+        </section>
+        """
+        result = extraer_resultado_reciente_enloteria(
+            BeautifulSoup(html, "html.parser")
+        )
+
+        self.assertEqual(result, {"fecha": "2026-12-20", "numeros": ["68"]})
 
     def test_missing_source_date_is_not_guessed(self):
         from bs4 import BeautifulSoup
