@@ -248,6 +248,33 @@ def canonicalizar_nombre_sorteo(nombre):
     nombre = normalizar_nombre(str(nombre or ""))
     return ALIAS_SORTEOS.get(nombre.casefold(), nombre)
 
+
+MESES_ES = {
+    "enero": 1, "febrero": 2, "marzo": 3, "abril": 4,
+    "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+    "septiembre": 9, "setiembre": 9, "octubre": 10,
+    "noviembre": 11, "diciembre": 12,
+}
+
+
+def extraer_fecha_resultado_enloteria(soup):
+    """Lee la fecha del primer resultado publicado en la página de EnLoteria."""
+    texto = soup.get_text(" ", strip=True)
+    patron = (
+        r"\\b(?:(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\\s+)?"
+        r"(\\d{1,2})\\s+de\\s+"
+        r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)"
+        r"\\s*,?\\s*(?:de\\s+)?(\\d{4})\\b"
+    )
+    coincidencia = re.search(patron, texto, re.IGNORECASE)
+    if not coincidencia:
+        return None
+    dia, mes, anio = coincidencia.groups()
+    try:
+        return datetime(int(anio), MESES_ES[mes.casefold()], int(dia)).date().isoformat()
+    except (KeyError, ValueError):
+        return None
+
 def extraer_numeros_validos(tarjeta_o_soup):
     bolas = tarjeta_o_soup.find_all(class_="result-number")
     if not bolas:
@@ -320,24 +347,14 @@ def scrape_especifica(page, url, nombre_forzado):
         soup = BeautifulSoup(page.content(), "html.parser")
         numeros = extraer_numeros_validos(soup)[:3]
         if numeros and len(numeros) >= 2:
-            # "Mayor" describe el nombre comercial de la página, no la hora
-            # del sorteo. Interpretarlo como 21:00 desplaza Quemaito al día
-            # operativo anterior durante la mañana y descarta el resultado.
-            nombre_normalizado = nombre_forzado.casefold()
-            if nombre_normalizado == "el quemaito mayor":
-                nombre_para_fecha = "Quemaito"
-            elif nombre_normalizado == "el quinielon dia":
-                # La etiqueta "Día" no representa una hora de las 12:00.
-                # El fixture sitúa Quinielón a las 11:00 en invierno y 12:00
-                # en verano; usar el nombre comercial evita restar un día
-                # durante la hora posterior al sorteo de invierno.
-                nombre_para_fecha = "Quinielón"
-            else:
-                nombre_para_fecha = nombre_forzado
+            fecha_resultado = extraer_fecha_resultado_enloteria(soup)
+            if not fecha_resultado:
+                print(f"  ⚠️ {nombre_forzado}: la fuente no muestra una fecha reconocible; no se guarda para evitar asignar un día incorrecto.")
+                return []
             return [{
                 "sorteo_nombre": nombre_forzado,
                 "numeros": numeros,
-                "fecha": calcular_fecha_sorteo_enloteria(nombre_para_fecha),
+                "fecha": fecha_resultado,
                 "fuente": "enloteria",
             }]
     except Exception as e:
