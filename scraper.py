@@ -573,9 +573,11 @@ def main():
     for r in guardados:
         if not isinstance(r, dict):
             continue
-        nombre = r.get("sorteo_nombre")
+        r = dict(r)
+        nombre = canonicalizar_nombre_sorteo(r.get("sorteo_nombre"))
         fecha = r.get("fecha")
         if nombre and fecha:
+            r["sorteo_nombre"] = nombre
             clave = f"{nombre}|{fecha}"
             dic[clave] = r
 
