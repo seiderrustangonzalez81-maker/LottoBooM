@@ -311,10 +311,17 @@ def scrape_especifica(page, url, nombre_forzado):
         soup = BeautifulSoup(page.content(), "html.parser")
         numeros = extraer_numeros_validos(soup)[:3]
         if numeros and len(numeros) >= 2:
+            # "Mayor" describe el nombre comercial de la página, no la hora
+            # del sorteo. Interpretarlo como 21:00 desplaza Quemaito al día
+            # operativo anterior durante la mañana y descarta el resultado.
+            nombre_para_fecha = (
+                "Quemaito" if nombre_forzado.casefold() == "el quemaito mayor".casefold()
+                else nombre_forzado
+            )
             return [{
                 "sorteo_nombre": nombre_forzado,
                 "numeros": numeros,
-                "fecha": calcular_fecha_sorteo_enloteria(nombre_forzado),
+                "fecha": calcular_fecha_sorteo_enloteria(nombre_para_fecha),
                 "fuente": "enloteria",
             }]
     except Exception as e:
