@@ -1,4 +1,6 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 
 from scraper import (
     LOTTERYUSA_CARD_WAIT_MS,
@@ -9,6 +11,7 @@ from scraper import (
     canonicalizar_nombre_sorteo,
     extraer_fecha_resultado_enloteria,
     fusionar_historico,
+    informar_cobertura,
 )
 
 
@@ -91,6 +94,21 @@ class ScraperHistoryTests(unittest.TestCase):
 
         soup = BeautifulSoup("<div>Resultado: 42</div>", "html.parser")
         self.assertIsNone(extraer_fecha_resultado_enloteria(soup))
+
+
+    def test_observed_enloteria_names_match_fifteen_catalog_entries(self):
+        source_names = [
+            "Anguilla 8AM", "Anguilla 9AM", "Anguilla 10AM",
+            "Haiti Bolet 9:30 AM", "Anguilla 11AM",
+            "Haiti Bolet 10:30 AM", "El Quinielon Dia", "Anguilla 12PM",
+            "La Primera", "LoteDom", "Haiti Bolet 11:30 AM",
+            "King Lottery Día", "La Suerte", "Real", "Anguilla 1PM",
+        ]
+        output = StringIO()
+        with redirect_stdout(output):
+            informar_cobertura([{"sorteo_nombre": name} for name in source_names])
+
+        self.assertIn("Nombres distintos obtenidos: 15/53", output.getvalue())
 
     def test_known_source_aliases_are_canonicalized(self):
         self.assertEqual(canonicalizar_nombre_sorteo("Anguilla 8AM"), "Anguila 8 AM")
