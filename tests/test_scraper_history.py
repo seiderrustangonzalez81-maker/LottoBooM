@@ -1,6 +1,14 @@
 import unittest
 
-from scraper import canonicalizar_nombre_sorteo, fusionar_historico
+from scraper import (
+    LOTTERYUSA_CARD_WAIT_MS,
+    LOTTERYUSA_MAX_ATTEMPTS,
+    LOTTERYUSA_NAVIGATION_TIMEOUT_MS,
+    LOTTERYUSA_RETRY_DELAY_SECONDS,
+    URLS_MULTI,
+    canonicalizar_nombre_sorteo,
+    fusionar_historico,
+)
 
 
 class ScraperHistoryTests(unittest.TestCase):
@@ -44,6 +52,25 @@ class ScraperHistoryTests(unittest.TestCase):
 
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["fecha"], "2026-12-20")
+
+
+    def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
+        total_urls = sum(
+            len(urls)
+            for juegos in URLS_MULTI.values()
+            for urls in juegos.values()
+        )
+        navigation_seconds = LOTTERYUSA_NAVIGATION_TIMEOUT_MS / 1000
+        card_wait_seconds = LOTTERYUSA_CARD_WAIT_MS / 1000
+        retry_seconds = LOTTERYUSA_RETRY_DELAY_SECONDS
+        worst_case_seconds = (
+            total_urls * LOTTERYUSA_MAX_ATTEMPTS
+            * (navigation_seconds + card_wait_seconds)
+            + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
+        )
+
+        self.assertEqual(total_urls, 30)
+        self.assertLessEqual(worst_case_seconds, 15 * 60)
 
     def test_known_source_aliases_are_canonicalized(self):
         self.assertEqual(canonicalizar_nombre_sorteo("Anguilla 8AM"), "Anguila 8 AM")
