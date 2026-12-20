@@ -13,6 +13,7 @@ from scraper import (
     extraer_resultados_florida_pdf_texto,
     extraer_resultados_texas_html,
     extraer_resultados_nj_html,
+    extraer_resultados_tennessee_html,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -79,6 +80,9 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertNotIn("Texas 10:12 PM", URLS_MULTI)
         self.assertNotIn("New Jersey 12:50 PM", URLS_MULTI)
         self.assertNotIn("New Jersey 10:57 PM", URLS_MULTI)
+        self.assertNotIn("Tennessee 10:20 AM", URLS_MULTI)
+        self.assertNotIn("Tennessee 1:20 PM", URLS_MULTI)
+        self.assertNotIn("Tennessee 6:30 PM", URLS_MULTI)
         total_urls = sum(
             len(urls)
             for juegos in URLS_MULTI.values()
@@ -93,7 +97,7 @@ class ScraperHistoryTests(unittest.TestCase):
             + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
         )
 
-        self.assertEqual(total_urls, 16)
+        self.assertEqual(total_urls, 10)
         self.assertLessEqual(worst_case_seconds, 15 * 60)
 
 
@@ -143,6 +147,12 @@ class ScraperHistoryTests(unittest.TestCase):
         html = '<table><tr><th>Date</th><th>Draw</th><th>Winning Numbers</th></tr><tr><td>12/19/2026 MIDDAY</td><td>MID</td><td>0 7 5 2</td></tr><tr><td>12/19/2026 EVENING</td><td>EVE</td><td>0 8 1 4 5</td></tr></table>'
         rows = extraer_resultados_nj_html(html, 3)
         self.assertEqual(rows, [{"fecha_local": "2026-12-19", "draw": "midday", "numero": "075"}, {"fecha_local": "2026-12-19", "draw": "evening", "numero": "081"}])
+
+
+    def test_tennessee_official_parser_reads_three_daily_draws(self):
+        html = '<div>SEARCH FOR WINNING NUMBERS BY DATE</div><div>Sat, December 19, 2026</div><div>Draw Results</div><div>Wild Ball</div><div>Total Payout</div><div>morning</div><div>5</div><div>6</div><div>0</div><div>4</div><div>Total Payout:$12,625</div><div>midday</div><div>7</div><div>4</div><div>6</div><div>8</div><div>Total Payout:$21,570</div><div>evening</div><div>9</div><div>6</div><div>3</div><div>8</div><div>Total Payout:$77,590</div>'
+        rows = extraer_resultados_tennessee_html(html, 3)
+        self.assertEqual(rows, [{"fecha_local": "2026-12-19", "draw": "morning", "numero": "560"}, {"fecha_local": "2026-12-19", "draw": "midday", "numero": "746"}, {"fecha_local": "2026-12-19", "draw": "evening", "numero": "963"}])
 
     def test_reads_published_spanish_date_from_enloteria(self):
         from bs4 import BeautifulSoup
