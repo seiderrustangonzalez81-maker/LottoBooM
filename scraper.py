@@ -56,6 +56,18 @@ SORTEOS_ESPERADOS = [
     "Anguila 9 PM", "Florida 9:50 PM", "New York 10:30 PM",
     "New Jersey 10:50 PM", "Texas 11 PM", "Georgia 11:40 PM",
 ]
+# Alias inequívocos observados en los nombres publicados por EnLoteria.
+# No se incluyen nombres genéricos que puedan corresponder a más de un horario.
+ALIAS_SORTEOS = {
+    "anguilla 8am": "Anguila 8 AM",
+    "anguilla 9am": "Anguila 9 AM",
+    "anguilla 10am": "Anguila 10 AM",
+    "anguilla 11am": "Anguila 11 AM",
+    "el quinielon dia": "Quinielón",
+    "lotedom": "Lotedom",
+    "la primera": "Primera",
+}
+
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
 
 URLS_MULTI = {
@@ -216,6 +228,11 @@ def calcular_fecha_esperada_usa(nombre_db):
 
 def normalizar_nombre(nombre):
     return " ".join(nombre.split())
+
+
+def canonicalizar_nombre_sorteo(nombre):
+    nombre = normalizar_nombre(str(nombre or ""))
+    return ALIAS_SORTEOS.get(nombre.casefold(), nombre)
 
 def extraer_numeros_validos(tarjeta_o_soup):
     bolas = tarjeta_o_soup.find_all(class_="result-number")
@@ -438,7 +455,7 @@ def combinar_resultados(anterior, nuevo):
 
 def informar_cobertura(resultados):
     """Resumen de cobertura contra la matriz de sorteos, normalizando nombres."""
-    obtenidos = {normalizar_nombre(r.get("sorteo_nombre", "")).casefold() for r in resultados}
+    obtenidos = {canonicalizar_nombre_sorteo(r.get("sorteo_nombre", "")).casefold() for r in resultados}
     esperados = {normalizar_nombre(n).casefold() for n in SORTEOS_ESPERADOS}
     faltan = [n for n in SORTEOS_ESPERADOS if normalizar_nombre(n).casefold() not in obtenidos]
     print(f"\n=== AUDITORÍA MATRIZ ({len(SORTEOS_ESPERADOS)} sorteos configurados) ===")
@@ -525,6 +542,11 @@ def main():
             print(f"Error en lotteryusa: {e}")
 
         browser.close()
+
+    # Convertir únicamente alias explícitos; los nombres ambiguos permanecen intactos.
+    for resultado in todos_nuevos:
+        if isinstance(resultado, dict) and resultado.get("sorteo_nombre"):
+            resultado["sorteo_nombre"] = canonicalizar_nombre_sorteo(resultado["sorteo_nombre"])
 
     informar_cobertura(todos_nuevos)
 
