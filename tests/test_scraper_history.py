@@ -1,0 +1,153 @@
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+
+from scraper import (
+    LOTTERYUSA_CARD_WAIT_MS,
+    LOTTERYUSA_MAX_ATTEMPTS,
+    LOTTERYUSA_NAVIGATION_TIMEOUT_MS,
+    LOTTERYUSA_RETRY_DELAY_SECONDS,
+    URLS_MULTI,
+    canonicalizar_nombre_sorteo,
+    extraer_fecha_resultado_enloteria,
+    extraer_resultado_reciente_enloteria,
+    fusionar_historico,
+    informar_cobertura,
+)
+
+
+class ScraperHistoryTests(unittest.TestCase):
+    def test_preserves_records_from_previous_operational_days(self):
+        old = {"sorteo_nombre": "Florida 1:30 PM", "fecha": "2026-12-19", "pick3": "123"}
+        today = {"sorteo_nombre": "Florida 1:30 PM", "fecha": "2026-12-20", "pick3": "456"}
+
+        result = fusionar_historico([old], [today], "2026-12-20")
+
+        self.assertEqual(len(result), 2)
+        self.assertIn(old, result)
+        self.assertIn(today, result)
+
+    def test_canonical_aliases_merge_without_losing_existing_fields(self):
+        historical = [
+            {"sorteo_nombre": "El Quinielon Dia", "fecha": "2026-12-20", "pick3": "123"},
+            {"sorteo_nombre": "Quinielón", "fecha": "2026-12-20", "pick4": "4567"},
+        ]
+        incoming = [{
+            "sorteo_nombre": "Quinielón",
+            "fecha": "2026-12-20",
+            "pick3": "",
+            "pick5": "98765",
+        }]
+
+        result = fusionar_historico(historical, incoming, "2026-12-20")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["sorteo_nombre"], "Quinielón")
+        self.assertEqual(result[0]["pick3"], "123")
+        self.assertEqual(result[0]["pick4"], "4567")
+        self.assertEqual(result[0]["pick5"], "98765")
+
+    def test_rejects_new_records_outside_current_operational_day(self):
+        incoming = [
+            {"sorteo_nombre": "Florida 1:30 PM", "fecha": "2026-12-19", "pick3": "123"},
+            {"sorteo_nombre": "Florida 1:30 PM", "fecha": "2026-12-20", "pick3": "456"},
+        ]
+
+        result = fusionar_historico([], incoming, "2026-12-20")
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["fecha"], "2026-12-20")
+
+
+    def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
+        total_urls = sum(
+            len(urls)
+            for juegos in URLS_MULTI.values()
+            for urls in juegos.values()
+        )
+        navigation_seconds = LOTTERYUSA_NAVIGATION_TIMEOUT_MS / 1000
+        card_wait_seconds = LOTTERYUSA_CARD_WAIT_MS / 1000
+        retry_seconds = LOTTERYUSA_RETRY_DELAY_SECONDS
+        worst_case_seconds = (
+            total_urls * LOTTERYUSA_MAX_ATTEMPTS
+            * (navigation_seconds + card_wait_seconds)
+            + total_urls * (LOTTERYUSA_MAX_ATTEMPTS - 1) * retry_seconds
+        )
+
+        self.assertEqual(total_urls, 30)
+        self.assertLessEqual(worst_case_seconds, 15 * 60)
+
+
+    def test_reads_published_spanish_date_from_enloteria(self):
+        from bs4 import BeautifulSoup
+
+        examples = (
+            ("<div>Lunes 14 de abril, 2025</div>", "2025-04-14"),
+            ("<div>20 de diciembre de 2026</div>", "2026-12-20"),
+        )
+        for html, expected in examples:
+            with self.subTest(html=html):
+                soup = BeautifulSoup(html, "html.parser")
+                self.assertEqual(extraer_fecha_resultado_enloteria(soup), expected)
+
+
+    def test_specific_enloteria_pages_keep_only_latest_single_number(self):
+        from bs4 import BeautifulSoup
+
+        html = """
+        <section>
+          <h5>El Quemaito Mayor</h5>
+          <span>Domingo 20 de diciembre, 2026</span>
+          <span class="result-number">68</span>
+        </section>
+        <section>
+          <h5>El Quemaito Mayor</h5>
+          <span>Sábado 19 de diciembre, 2026</span>
+          <span class="result-number">36</span>
+        </section>
+        <section>
+          <h5>El Quemaito Mayor</h5>
+          <span>Viernes 18 de diciembre, 2026</span>
+          <span class="result-number">02</span>
+        </section>
+        """
+        result = extraer_resultado_reciente_enloteria(
+            BeautifulSoup(html, "html.parser")
+        )
+
+        self.assertEqual(result, {"fecha": "2026-12-20", "numeros": ["68"]})
+
+    def test_missing_source_date_is_not_guessed(self):
+        from bs4 import BeautifulSoup
+
+        soup = BeautifulSoup("<div>Resultado: 42</div>", "html.parser")
+        self.assertIsNone(extraer_fecha_resultado_enloteria(soup))
+
+
+    def test_observed_enloteria_names_match_fifteen_catalog_entries(self):
+        source_names = [
+            "Anguilla 8AM", "Anguilla 9AM", "Anguilla 10AM",
+            "Haiti Bolet 9:30 AM", "Anguilla 11AM",
+            "Haiti Bolet 10:30 AM", "El Quinielon Dia", "Anguilla 12PM",
+            "La Primera", "LoteDom", "Haiti Bolet 11:30 AM",
+            "King Lottery Día", "La Suerte", "Real", "Anguilla 1PM",
+        ]
+        output = StringIO()
+        with redirect_stdout(output):
+            informar_cobertura([{"sorteo_nombre": name} for name in source_names])
+
+        self.assertIn("Nombres distintos obtenidos: 15/53", output.getvalue())
+
+    def test_known_source_aliases_are_canonicalized(self):
+        self.assertEqual(canonicalizar_nombre_sorteo("Anguilla 8AM"), "Anguila 8 AM")
+        self.assertEqual(canonicalizar_nombre_sorteo("El Quemaito Mayor"), "Quemaito")
+        self.assertEqual(canonicalizar_nombre_sorteo("El Quinielon Dia"), "Quinielón")
+        self.assertEqual(canonicalizar_nombre_sorteo("King Lottery Día"), "King Lottery 12:30 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("La Suerte"), "Suerte 12:30 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Real"), "Real 12:50 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Florida 1:35 PM"), "Florida 1:30 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Florida 9:50 PM"), "Florida 9:45 PM")
+
+
+if __name__ == "__main__":
+    unittest.main()
