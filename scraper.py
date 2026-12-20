@@ -261,10 +261,10 @@ def extraer_fecha_resultado_enloteria(soup):
     """Lee la fecha del primer resultado publicado en la página de EnLoteria."""
     texto = soup.get_text(" ", strip=True)
     patron = (
-        r"\\b(?:(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\\s+)?"
-        r"(\\d{1,2})\\s+de\\s+"
+        r"\b(?:(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\s+)?"
+        r"(\d{1,2})\s+de\s+"
         r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)"
-        r"\\s*,?\\s*(?:de\\s+)?(\\d{4})\\b"
+        r"\s*,?\s*(?:de\s+)?(\d{4})\b"
     )
     coincidencia = re.search(patron, texto, re.IGNORECASE)
     if not coincidencia:
