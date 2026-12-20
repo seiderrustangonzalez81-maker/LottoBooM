@@ -1,0 +1,100 @@
+"""Static regression checks for scraper-to-Django draw aliases.
+
+No Django settings, database connection, HTTP request, or scraper execution is used.
+"""
+import ast
+import json
+import unicodedata
+from pathlib import Path
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+
+ROOT = Path(__file__).resolve().parents[1]
+IMPORTER = ROOT / "sorteos" / "management" / "commands" / "load_results.py"
+FIXTURE = ROOT / "sorteos" / "fixtures" / "sorteos.json"
+
+
+def normalize(value):
+    value = unicodedata.normalize("NFD", str(value))
+    value = "".join(char for char in value if unicodedata.category(char) != "Mn")
+    return " ".join(value.casefold().split())
+
+
+def load_aliases():
+    tree = ast.parse(IMPORTER.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            if any(isinstance(target, ast.Name) and target.id == "MAPEO_NOMBRES"
+                   for target in node.targets):
+                return ast.literal_eval(node.value)
+    raise AssertionError("No se encontró MAPEO_NOMBRES en load_results.py")
+
+
+def load_catalog_names():
+    records = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return {
+        normalize(record.get("fields", {}).get("nombre", ""))
+        for record in records
+        if record.get("fields", {}).get("nombre")
+    }
+
+
+class ResultAliasTests(unittest.TestCase):
+
+    def test_importer_uses_the_same_operational_day_boundary_as_scraper(self):
+        tree = ast.parse(IMPORTER.read_text(encoding="utf-8"))
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "fecha_operativa_cuba"
+        )
+        namespace = {"timedelta": timedelta}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(IMPORTER), "exec"), namespace)
+        operational_date = namespace["fecha_operativa_cuba"]
+
+        cuba = timezone(timedelta(hours=-4))
+        before_boundary = datetime(2026, 12, 21, 0, 59, tzinfo=cuba)
+        at_boundary = datetime(2026, 12, 21, 1, 0, tzinfo=cuba)
+        self.assertEqual(operational_date(before_boundary), date(2026, 12, 20))
+        self.assertEqual(operational_date(at_boundary), date(2026, 12, 21))
+
+    def test_high_confidence_source_aliases_target_the_expected_draw(self):
+        aliases = {normalize(key): value for key, value in load_aliases().items()}
+        expected = {
+            "Anguilla 8AM": "Anguila 8 AM",
+            "Haiti Bolet 9:30 AM": "Haití 1",
+            "Haiti Bolet 10:30 AM": "Haití 2",
+            "Haiti Bolet 11:30 AM": "Haití 3",
+            "Haiti Bolet 5:30 PM": "Haití 4",
+            "Haiti Bolet 6:30 PM": "Haití 5",
+            "Haiti Bolet 7:30 PM": "Haití 6",
+            "El Quemaito Mayor": "Quemaito",
+            "El Quinielón Día": "Quinielón",
+            "La Primera": "Primera",
+            "La Suerte": "Suerte 12:30 PM",
+            "Real": "Real 12:50 PM",
+            "Texas 10:12 PM": "Texas 11 PM",
+            "Georgia 11:34 PM": "Georgia 11:40 PM",
+        }
+        for source, destination in expected.items():
+            with self.subTest(source=source):
+                self.assertEqual(aliases.get(normalize(source)), destination)
+
+    def test_high_confidence_alias_destinations_exist_in_fixture(self):
+        aliases = {normalize(key): value for key, value in load_aliases().items()}
+        catalog = load_catalog_names()
+        sources = [
+            "Anguilla 8AM", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
+            "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM", "Haiti Bolet 6:30 PM",
+            "Haiti Bolet 7:30 PM", "El Quemaito Mayor", "El Quinielón Día",
+            "La Primera", "La Suerte", "Real", "Texas 10:12 PM",
+            "Georgia 11:34 PM",
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                destination = aliases[normalize(source)]
+                self.assertIn(normalize(destination), catalog)
+
+
+if __name__ == "__main__":
+    unittest.main()

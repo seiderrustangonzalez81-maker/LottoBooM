@@ -21,27 +21,27 @@ MAPEO_NOMBRES = {
     "Anguilla 6PM": "Anguila 6 PM", "Anguilla 7PM": "Anguila 7 PM",
     "Anguilla 8PM": "Anguila 8 PM", "Anguilla 9PM": "Anguila 9 PM",
     "Anguilla 10PM": "Anguila 10 PM",
-    "Haiti Bolet 9:30 AM": "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM": "Haiti Bolet 10:30 AM",
-    "Haiti Bolet 11:30 AM": "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM": "Haiti Bolet 5:30 PM",
-    "Haiti Bolet 6:30 PM": "Haiti Bolet 6:30 PM", "Haiti Bolet 7:30 PM": "Haiti Bolet 7:30 PM",
+    "Haiti Bolet 9:30 AM": "Haití 1", "Haiti Bolet 10:30 AM": "Haití 2",
+    "Haiti Bolet 11:30 AM": "Haití 3", "Haiti Bolet 5:30 PM": "Haití 4",
+    "Haiti Bolet 6:30 PM": "Haití 5", "Haiti Bolet 7:30 PM": "Haití 6",
     "Nacional Gana Más": "Nacional Gana Más", "Nacional Noche": "Nacional Noche",
     "Leidsa": "Leidsa 8:55 PM", "Loteka Tarde": "Loteka 1:30 PM", "Loteka": "Loteka 7:55 PM",
-    "La Primera": "La Primera", "La Primera Noche": "La Primera Noche",
-    "La Suerte": "La Suerte", "La Suerte 6PM": "La Suerte 6PM",
+    "La Primera": "Primera", "La Primera Noche": "La Primera Noche",
+    "La Suerte": "Suerte 12:30 PM", "La Suerte 6PM": "Suerte 6 PM",
     "LoteDom": "Lotedom", "LoteDom Noche": "Lotedom Noche",
     "King Lottery Día": "King Lottery 12:30 PM", "King Lottery Noche": "King Lottery 7:30 PM",
-    "El Quemaito Mayor": "El Quemaito Mayor", "El Quemaito Mayor Noche": "El Quemaito Mayor Noche",
-    "El Quinielón Día": "El Quinielón Día", "El Quinielón Noche": "El Quinielón Noche",
-    "Real": "Real", "Real Noche": "Real Noche",
+    "El Quemaito Mayor": "Quemaito", "El Quemaito Mayor Noche": "El Quemaito Mayor Noche",
+    "El Quinielón Día": "Quinielón", "El Quinielón Noche": "El Quinielón Noche",
+    "Real": "Real 12:50 PM", "Real Noche": "Real Noche",
 
     # USA - LotteryUSA (Fuente Oficial)
-    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 AM",
+    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM",
     "Florida 1:35 PM": "Florida 1:35 PM", "Florida 9:45 PM": "Florida 9:50 PM",
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
     "New Jersey 12:50 PM": "New Jersey 12:50 PM", "New Jersey 10:57 PM": "New Jersey 10:50 PM",
     "Georgia 12:30 PM": "Georgia 12:30 PM",
     "Georgia 6:59 PM": "Georgia 7 PM",                    # ⬅️ BUG B CORREGIDO (Evening)
-    "Georgia 11:34 PM": "Georgia 12:34 AM",               # ⬅️ BUG A CORREGIDO (Night)
+    "Georgia 11:34 PM": "Georgia 11:40 PM",               # ⬅️ BUG A CORREGIDO (Night)
     "Tennessee 10:20 AM": "Tennessee 10:20 AM", "Tennessee 1:20 PM": "Tennessee 1:20 PM", "Tennessee 6:30 PM": "Tennessee 7:20 PM",
 
     # USA - Enloteria (Fallback para Fijo y Corridos)
@@ -67,6 +67,10 @@ def temporada_actual():
     # FIX_CARIBE_UTC4_2027: Cuba y Rep. Dominicana mantienen UTC-4 hasta nov 2027.
     # No aplicar cambio de horario para sorteos del Caribe.
     return 'verano'
+
+def fecha_operativa_cuba(ahora_cuba):
+    """Día operativo compartido con scraper.py: 01:00 a 00:59 del día siguiente."""
+    return (ahora_cuba - timedelta(hours=1)).date()
 
 def sorteo_corre_hoy(sorteo, dia_actual, temporada):
     horarios = sorteo.horarios
@@ -162,15 +166,15 @@ class Command(BaseCommand):
 
         mapeo_normalizado = {normalizar_texto(k): v for k, v in MAPEO_NOMBRES.items()}
         ahora_cuba = datetime.now(TZ_CUBA)
-        hoy_cuba = ahora_cuba.date()
-        ayer_cuba = hoy_cuba - timedelta(days=1)
+        hoy_cuba = fecha_operativa_cuba(ahora_cuba)
         dia_actual = DIAS_ES[ahora_cuba.weekday()]
         temporada = temporada_actual()
 
         self.stdout.write(f"Día actual: {dia_actual} | Temporada: {temporada}")
-        self.stdout.write(f"Fecha Cuba: {hoy_cuba} | Ayer: {ayer_cuba}")
+        self.stdout.write(f"Fecha operativa Cuba: {hoy_cuba}")
 
         creados = actualizados = errores = premios_ok = 0
+        sin_mapeo = sorteo_no_encontrado = 0
 
         # PRIMERA PASADA: identificar qué sorteos tienen datos de enloteria en este JSON
         sorteos_con_enloteria = set()
@@ -189,10 +193,19 @@ class Command(BaseCommand):
 
             nombre_db = (MAPEO_NOMBRES.get(nombre_web) or mapeo_normalizado.get(normalizar_texto(nombre_web)))
             if not nombre_db:
+                sin_mapeo += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⚠️ Resultado omitido: no existe alias para '{nombre_web}'."
+                ))
                 continue
 
             sorteo = Sorteo.objects.filter(nombre__iexact=nombre_db).first()
             if not sorteo:
+                sorteo_no_encontrado += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⚠️ Resultado omitido: el alias '{nombre_web}' apunta a "
+                    f"'{nombre_db}', pero ese sorteo no existe en la base de datos."
+                ))
                 continue
             if not sorteo_corre_hoy(sorteo, dia_actual, temporada):
                 continue
@@ -213,7 +226,7 @@ class Command(BaseCommand):
             else:  # lotteryusa y otras
                 if fecha != hoy_cuba:
                     self.stdout.write(self.style.WARNING(
-                        f"⏭️ Descartado {nombre_web} [{fecha}] (usa, no es hoy ni ayer)"
+                        f"⏭️ Descartado {nombre_web} [{fecha}] (no pertenece al día operativo {hoy_cuba})"
                     ))
                     continue
 
@@ -302,7 +315,9 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(f"❌ Error procesando '{nombre_web}': {str(e)}"))
 
         self.stdout.write(self.style.SUCCESS(
-            f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, Premios OK={premios_ok}, Errores={errores}"
+            f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, "
+            f"Premios OK={premios_ok}, Errores={errores}, "
+            f"Sin mapeo={sin_mapeo}, Sorteo no encontrado={sorteo_no_encontrado}"
         ))
 
 if __name__ == "__main__":
