@@ -94,10 +94,6 @@ ALIAS_SORTEOS = {
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
 
 URLS_MULTI = {
-    "New York 2:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/midday-numbers/"],
-        "pick4": ["https://www.lotteryusa.com/new-york/midday-win-4/"]},
-    "New York 10:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/numbers/"],
-        "pick4": ["https://www.lotteryusa.com/new-york/win-4/"]},
     "Georgia 12:30 PM": {
         "pick3": ["https://www.lotteryusa.com/georgia/midday-3/"],
         "pick4": ["https://www.lotteryusa.com/georgia/midday-4/"],
@@ -128,6 +124,8 @@ NJ_OFFICIAL_URLS = {
     "pick3": "https://www.njlottery.com/en-us/drawgames/pick3.html",
     "pick4": "https://www.njlottery.com/en-us/drawgames/pick4.html",
 }
+
+NY_OFFICIAL_API_URL = "https://data.ny.gov/resource/hsys-3def.json"
 
 TENNESSEE_OFFICIAL_URLS = {
     "pick3": "https://tnlottery.com/winning-numbers/cash3/",
@@ -666,6 +664,61 @@ def scrape_tennessee_oficial():
     return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
 
 
+
+def extraer_resultados_ny_json(datos):
+    """Normaliza filas del conjunto público de NY State Gaming Commission."""
+    filas = []
+    for item in datos:
+        fecha = str(item.get("draw_date", ""))[:10]
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", fecha):
+            continue
+        filas.append({
+            "fecha_local": fecha,
+            "midday_pick3": str(item.get("midday_daily", "") or "").strip(),
+            "midday_pick4": str(item.get("midday_win_4", "") or "").strip(),
+            "evening_pick3": str(item.get("evening_daily", "") or "").strip(),
+            "evening_pick4": str(item.get("evening_win_4", "") or "").strip(),
+        })
+    return filas
+
+
+def scrape_new_york_oficial():
+    """Obtiene Numbers/Win-4 desde el dataset publicado por NY State Gaming Commission."""
+    resultados = {}
+    try:
+        respuesta = requests.get(
+            NY_OFFICIAL_API_URL,
+            params={"$limit": 10, "$order": "draw_date DESC"},
+            timeout=(10, 30),
+            headers={"User-Agent": "LottoBooM results checker/1.0"},
+        )
+        respuesta.raise_for_status()
+        filas = extraer_resultados_ny_json(respuesta.json())
+        for nombre, columna3, columna4 in (
+            ("New York 2:30 PM", "midday_pick3", "midday_pick4"),
+            ("New York 10:30 PM", "evening_pick3", "evening_pick4"),
+        ):
+            fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+            fila = next((x for x in filas if x["fecha_local"] == fecha_local_esperada), None)
+            if not fila:
+                print(f"  ⏭️ New York oficial {nombre}: sin fila para {fecha_local_esperada}.")
+                continue
+            pick3 = fila[columna3] if re.fullmatch(r"\\d{3}", fila[columna3]) else ""
+            pick4 = fila[columna4] if re.fullmatch(r"\\d{4}", fila[columna4]) else ""
+            if not pick3 and not pick4:
+                continue
+            resultados[nombre] = {
+                "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                "fuente": "ny_state_gaming_commission",
+                "pick2": "", "pick3": pick3, "pick4": pick4, "pick5": "",
+                "fijo": "", "corrido_1": "", "corrido_2": "",
+            }
+            print(f"  ✅ NY State Gaming Commission {nombre}: Pick3={pick3 or '-'} Pick4={pick4 or '-'}")
+    except Exception as error:
+        print(f"  ❌ New York oficial: {error}")
+    return list(resultados.values())
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -875,6 +928,13 @@ def main():
         todos_nuevos.extend(tennessee)
     except Exception as error:
         print(f"Error en Tennessee Lottery oficial: {error}")
+
+    try:
+        new_york = scrape_new_york_oficial()
+        print(f"  → {len(new_york)} sorteos de New York State Gaming Commission")
+        todos_nuevos.extend(new_york)
+    except Exception as error:
+        print(f"Error en New York oficial: {error}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
