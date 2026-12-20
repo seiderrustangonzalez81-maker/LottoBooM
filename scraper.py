@@ -609,7 +609,7 @@ def extraer_resultados_tennessee_html(html, cantidad):
     inicio = next((i for i, line in enumerate(lineas) if "SEARCH FOR WINNING NUMBERS BY DATE" in line.upper()), 0)
     filas = []
     fecha_actual = None
-    patron_fecha = re.compile(r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\\s+([A-Za-z]+\\s+\\d{1,2},\\s+\\d{4})$", re.IGNORECASE)
+    patron_fecha = re.compile(r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})$", re.IGNORECASE)
     turnos = {"morning", "midday", "evening"}
     for indice in range(inicio, len(lineas)):
         linea = lineas[indice]
@@ -625,7 +625,7 @@ def extraer_resultados_tennessee_html(html, cantidad):
             for siguiente in lineas[indice + 1:]:
                 if siguiente.casefold() in turnos or patron_fecha.match(siguiente) or "TOTAL PAYOUT" in siguiente.upper():
                     break
-                if re.fullmatch(r"\\d", siguiente):
+                if re.fullmatch(r"\d", siguiente):
                     digitos.append(siguiente)
                 elif digitos:
                     break
