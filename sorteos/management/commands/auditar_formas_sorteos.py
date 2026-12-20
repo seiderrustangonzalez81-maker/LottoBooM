@@ -9,9 +9,10 @@ históricas que pueden ampliar las modalidades efectivas.
 import json
 from collections import Counter
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 
 from sorteos.models import Sorteo
+from jugadas.views import obtener_configuracion_sorteo
 
 
 # Claves explícitas conocidas en la configuración actual de Apostar.
@@ -90,6 +91,13 @@ class Command(BaseCommand):
             if not claves:
                 problemas.append("sin_modalidades_explicitas")
 
+            # Usa la misma función que consume Apostar para calcular lo visible.
+            configuracion = obtener_configuracion_sorteo(sorteo)
+            efectivas = sorted(
+                clave for clave, habilitada in configuracion["config"].items()
+                if habilitada
+            )
+
             registro = {
                 "id": sorteo.id,
                 "nombre": sorteo.nombre,
@@ -99,6 +107,7 @@ class Command(BaseCommand):
                 "desconocidas": desconocidas,
                 "excepciones_por_nombre": excepciones,
                 "modalidades_derivadas_por_reglas": sorted(set(derivadas)),
+                "modalidades_efectivas_en_apostar": efectivas,
                 "problemas": sorted(set(problemas)),
             }
             informe.append(registro)
@@ -151,6 +160,10 @@ class Command(BaseCommand):
                 self.stdout.write(
                     "  Derivadas: " + ", ".join(item["modalidades_derivadas_por_reglas"])
                 )
+            self.stdout.write(
+                "  Efectivas en Apostar: " +
+                (", ".join(item["modalidades_efectivas_en_apostar"]) or "NINGUNA")
+            )
             if item["problemas"]:
                 self.stdout.write(self.style.WARNING(
                     "  Alertas: " + ", ".join(item["problemas"])
