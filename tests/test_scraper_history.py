@@ -99,20 +99,32 @@ class ScraperHistoryTests(unittest.TestCase):
             "12/19/2026 0 - 4 FB 8 1 - 2 FB 3\\n"
         )
         result = extraer_resultados_florida_pdf_texto(text, 2)
-        self.assertEqual(result, {
+        self.assertEqual(result, [{
             "fecha_local": "2026-12-19",
             "midday": "04",
             "evening": "12",
-        })
+        }])
 
     def test_florida_official_pdf_parser_accepts_midday_before_evening_is_published(self):
         text = "12/20/2026 0 - 7 - 3 FB 2\\n"
         result = extraer_resultados_florida_pdf_texto(text, 3)
-        self.assertEqual(result, {
+        self.assertEqual(result, [{
             "fecha_local": "2026-12-20",
             "midday": "073",
             "evening": "",
-        })
+        }])
+
+    def test_florida_pdf_parser_keeps_previous_evening_when_new_midday_row_exists(self):
+        text = (
+            "Last Queried: 12/20/2026 as of 02:00 PM\\n"
+            "Draw Date Midday Evening\\n"
+            "12/20/2026 0 - 7 - 3 FB 2\\n"
+            "12/19/2026 4 - 4 - 8 FB 4 7 - 0 - 5 FB 2\\n"
+        )
+        rows = extraer_resultados_florida_pdf_texto(text, 3)
+        by_date = {row["fecha_local"]: row for row in rows}
+        self.assertEqual(by_date["2026-12-20"]["midday"], "073")
+        self.assertEqual(by_date["2026-12-19"]["evening"], "705")
 
     def test_reads_published_spanish_date_from_enloteria(self):
         from bs4 import BeautifulSoup
