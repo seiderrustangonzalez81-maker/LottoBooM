@@ -500,6 +500,46 @@ def informar_cobertura(resultados):
             print(f"  - {nombre}")
 
 
+
+def fusionar_historico(guardados, nuevos, dia_operativo):
+    """Preserva histórico y combina resultados del día sin borrar campos válidos."""
+    dic = {}
+    for registro in guardados:
+        if not isinstance(registro, dict):
+            continue
+        registro = dict(registro)
+        nombre = canonicalizar_nombre_sorteo(registro.get("sorteo_nombre"))
+        fecha = registro.get("fecha")
+        if not nombre or not fecha:
+            continue
+        registro["sorteo_nombre"] = nombre
+        clave = f"{nombre}|{fecha}"
+        if clave in dic:
+            dic[clave] = combinar_resultados(dic[clave], registro)
+        else:
+            dic[clave] = registro
+
+    for nuevo in nuevos:
+        if not isinstance(nuevo, dict):
+            continue
+        fecha = nuevo.get("fecha")
+        nombre = canonicalizar_nombre_sorteo(nuevo.get("sorteo_nombre"))
+        if fecha != dia_operativo:
+            print(f"⏭️ Fecha fuera del día operativo: {nombre} | {fecha}")
+            continue
+        if not nombre:
+            print("⏭️ Resultado nuevo sin nombre de sorteo; se omite.")
+            continue
+        nuevo = dict(nuevo)
+        nuevo["sorteo_nombre"] = nombre
+        clave = f"{nombre}|{fecha}"
+        if clave in dic:
+            dic[clave] = combinar_resultados(dic[clave], nuevo)
+        else:
+            dic[clave] = nuevo
+    return list(dic.values())
+
+
 def main():
     todos_nuevos = []
 
@@ -586,42 +626,9 @@ def main():
             print(f"⚠️ No se pudo leer JSON previo: {e}")
             guardados = []
 
-    # Conservar todo el histórico ya guardado. El filtro por día operativo
-    # se aplica únicamente a los resultados nuevos, no al archivo existente.
-    fechas_validas = {dia_operativo}
-    dic = {}
-    for r in guardados:
-        if not isinstance(r, dict):
-            continue
-        r = dict(r)
-        nombre = canonicalizar_nombre_sorteo(r.get("sorteo_nombre"))
-        fecha = r.get("fecha")
-        if nombre and fecha:
-            r["sorteo_nombre"] = nombre
-            clave = f"{nombre}|{fecha}"
-            # Si varios nombres de origen se normalizan al mismo sorteo,
-            # combinar sus campos en lugar de perder el registro anterior.
-            if clave in dic:
-                dic[clave] = combinar_resultados(dic[clave], r)
-            else:
-                dic[clave] = r
+    # Conservar todo el histórico y aplicar fecha solo a resultados nuevos.
+    resultados_finales = fusionar_historico(guardados, todos_nuevos, dia_operativo)
 
-    for nuevo in todos_nuevos:
-        fecha = nuevo.get("fecha")
-        nombre = nuevo.get("sorteo_nombre")
-        if fecha not in fechas_validas:
-            print(f"⏭️ Fecha fuera del día operativo: {nombre} | {fecha}")
-            continue
-        if not nombre:
-            print("⏭️ Resultado nuevo sin nombre de sorteo; se omite.")
-            continue
-        clave = f"{nombre}|{fecha}"
-        if clave in dic:
-            dic[clave] = combinar_resultados(dic[clave], nuevo)
-        else:
-            dic[clave] = nuevo
-
-    resultados_finales = list(dic.values())
     if not resultados_finales:
         print("⚠️ No hay resultados válidos para guardar. Se conserva JSON previo.")
         raise SystemExit(1)
