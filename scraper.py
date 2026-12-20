@@ -278,6 +278,17 @@ def extraer_fecha_resultado_enloteria(soup):
     except (KeyError, ValueError):
         return None
 
+def extraer_resultado_reciente_enloteria(soup):
+    """Extrae solo el primer resultado publicado, no mezcla días del histórico."""
+    fecha = extraer_fecha_resultado_enloteria(soup)
+    numeros = extraer_numeros_validos(soup)
+    if not fecha or not numeros:
+        return None
+    # Las páginas de Quemaito Mayor y Quinielón Día publican un número
+    # por tarjeta; los elementos siguientes corresponden a días anteriores.
+    return {"fecha": fecha, "numeros": numeros[:1]}
+
+
 def extraer_numeros_validos(tarjeta_o_soup):
     bolas = tarjeta_o_soup.find_all(class_="result-number")
     if not bolas:
@@ -348,18 +359,16 @@ def scrape_especifica(page, url, nombre_forzado):
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(4000)
         soup = BeautifulSoup(page.content(), "html.parser")
-        numeros = extraer_numeros_validos(soup)[:3]
-        if numeros and len(numeros) >= 2:
-            fecha_resultado = extraer_fecha_resultado_enloteria(soup)
-            if not fecha_resultado:
-                print(f"  ⚠️ {nombre_forzado}: la fuente no muestra una fecha reconocible; no se guarda para evitar asignar un día incorrecto.")
-                return []
+        resultado = extraer_resultado_reciente_enloteria(soup)
+        if resultado:
             return [{
                 "sorteo_nombre": nombre_forzado,
-                "numeros": numeros,
-                "fecha": fecha_resultado,
+                "numeros": resultado["numeros"],
+                "fecha": resultado["fecha"],
                 "fuente": "enloteria",
             }]
+        print(f"  ⚠️ {nombre_forzado}: no se pudo identificar un resultado con fecha; no se guarda.")
+        return []
     except Exception as e:
         print(f"  Error en scrape_especifica {nombre_forzado}: {e}")
     return []
