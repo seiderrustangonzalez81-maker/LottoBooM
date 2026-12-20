@@ -71,8 +71,8 @@ class ScraperHistoryTests(unittest.TestCase):
 
 
     def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
-        self.assertIn("Florida 1:30 PM", URLS_MULTI)
-        self.assertIn("Florida 9:45 PM", URLS_MULTI)
+        self.assertNotIn("Florida 1:30 PM", URLS_MULTI)
+        self.assertNotIn("Florida 9:45 PM", URLS_MULTI)
         total_urls = sum(
             len(urls)
             for juegos in URLS_MULTI.values()
@@ -94,9 +94,9 @@ class ScraperHistoryTests(unittest.TestCase):
 
     def test_florida_official_pdf_parser_reads_midday_and_evening_and_keeps_leading_zeroes(self):
         text = (
-            "FLORIDA LOTTERY\\nPICK 2\\nLast Queried: 12/20/2026\\n"
-            "Draw Date Midday Evening\\n"
-            "12/19/2026 0 - 4 FB 8 1 - 2 FB 3\\n"
+            "FLORIDA LOTTERY\nPICK 2\nLast Queried: 12/20/2026\n"
+            "Draw Date Midday Evening\n"
+            "12/19/2026 0 - 4 FB 8 1 - 2 FB 3\n"
         )
         result = extraer_resultados_florida_pdf_texto(text, 2)
         self.assertEqual(result, [{
@@ -106,7 +106,7 @@ class ScraperHistoryTests(unittest.TestCase):
         }])
 
     def test_florida_official_pdf_parser_accepts_midday_before_evening_is_published(self):
-        text = "12/20/2026 0 - 7 - 3 FB 2\\n"
+        text = "12/20/2026 0 - 7 - 3 FB 2\n"
         result = extraer_resultados_florida_pdf_texto(text, 3)
         self.assertEqual(result, [{
             "fecha_local": "2026-12-20",
@@ -116,10 +116,10 @@ class ScraperHistoryTests(unittest.TestCase):
 
     def test_florida_pdf_parser_keeps_previous_evening_when_new_midday_row_exists(self):
         text = (
-            "Last Queried: 12/20/2026 as of 02:00 PM\\n"
-            "Draw Date Midday Evening\\n"
-            "12/20/2026 0 - 7 - 3 FB 2\\n"
-            "12/19/2026 4 - 4 - 8 FB 4 7 - 0 - 5 FB 2\\n"
+            "Last Queried: 12/20/2026 as of 02:00 PM\n"
+            "Draw Date Midday Evening\n"
+            "12/20/2026 0 - 7 - 3 FB 2\n"
+            "12/19/2026 4 - 4 - 8 FB 4 7 - 0 - 5 FB 2\n"
         )
         rows = extraer_resultados_florida_pdf_texto(text, 3)
         by_date = {row["fecha_local"]: row for row in rows}
