@@ -63,6 +63,8 @@ ALIAS_SORTEOS = {
     "anguilla 9am": "Anguila 9 AM",
     "anguilla 10am": "Anguila 10 AM",
     "anguilla 11am": "Anguila 11 AM",
+    "anguilla 12pm": "Anguila 12 PM",
+    "anguilla 1pm": "Anguila 1 PM",
     "haiti bolet 9:30 am": "Haití 1",
     "haiti bolet 10:30 am": "Haití 2",
     "haiti bolet 11:30 am": "Haití 3",
