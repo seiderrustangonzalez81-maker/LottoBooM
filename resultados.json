@@ -214,5 +214,15 @@
     ],
     "fecha": "2026-12-20",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 3PM",
+    "numeros": [
+      "36",
+      "13",
+      "66"
+    ],
+    "fecha": "2026-12-20",
+    "fuente": "enloteria"
   }
 ]
