@@ -21,27 +21,27 @@ MAPEO_NOMBRES = {
     "Anguilla 6PM": "Anguila 6 PM", "Anguilla 7PM": "Anguila 7 PM",
     "Anguilla 8PM": "Anguila 8 PM", "Anguilla 9PM": "Anguila 9 PM",
     "Anguilla 10PM": "Anguila 10 PM",
-    "Haiti Bolet 9:30 AM": "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM": "Haiti Bolet 10:30 AM",
-    "Haiti Bolet 11:30 AM": "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM": "Haiti Bolet 5:30 PM",
+    "Haiti Bolet 9:30 AM": "Haití 1", "Haiti Bolet 10:30 AM": "Haití 2",
+    "Haiti Bolet 11:30 AM": "Haití 3", "Haiti Bolet 5:30 PM": "Haiti Bolet 5:30 PM",
     "Haiti Bolet 6:30 PM": "Haiti Bolet 6:30 PM", "Haiti Bolet 7:30 PM": "Haiti Bolet 7:30 PM",
     "Nacional Gana Más": "Nacional Gana Más", "Nacional Noche": "Nacional Noche",
     "Leidsa": "Leidsa 8:55 PM", "Loteka Tarde": "Loteka 1:30 PM", "Loteka": "Loteka 7:55 PM",
-    "La Primera": "La Primera", "La Primera Noche": "La Primera Noche",
-    "La Suerte": "La Suerte", "La Suerte 6PM": "La Suerte 6PM",
+    "La Primera": "Primera", "La Primera Noche": "La Primera Noche",
+    "La Suerte": "Suerte 12:30 PM", "La Suerte 6PM": "Suerte 6 PM",
     "LoteDom": "Lotedom", "LoteDom Noche": "Lotedom Noche",
     "King Lottery Día": "King Lottery 12:30 PM", "King Lottery Noche": "King Lottery 7:30 PM",
-    "El Quemaito Mayor": "El Quemaito Mayor", "El Quemaito Mayor Noche": "El Quemaito Mayor Noche",
-    "El Quinielón Día": "El Quinielón Día", "El Quinielón Noche": "El Quinielón Noche",
-    "Real": "Real", "Real Noche": "Real Noche",
+    "El Quemaito Mayor": "Quemaito", "El Quemaito Mayor Noche": "El Quemaito Mayor Noche",
+    "El Quinielón Día": "Quinielón", "El Quinielón Noche": "El Quinielón Noche",
+    "Real": "Real 12:50 PM", "Real Noche": "Real Noche",
 
     # USA - LotteryUSA (Fuente Oficial)
-    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 AM",
+    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM",
     "Florida 1:35 PM": "Florida 1:35 PM", "Florida 9:45 PM": "Florida 9:50 PM",
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
     "New Jersey 12:50 PM": "New Jersey 12:50 PM", "New Jersey 10:57 PM": "New Jersey 10:50 PM",
     "Georgia 12:30 PM": "Georgia 12:30 PM",
     "Georgia 6:59 PM": "Georgia 7 PM",                    # ⬅️ BUG B CORREGIDO (Evening)
-    "Georgia 11:34 PM": "Georgia 12:34 AM",               # ⬅️ BUG A CORREGIDO (Night)
+    "Georgia 11:34 PM": "Georgia 11:40 PM",               # ⬅️ BUG A CORREGIDO (Night)
     "Tennessee 10:20 AM": "Tennessee 10:20 AM", "Tennessee 1:20 PM": "Tennessee 1:20 PM", "Tennessee 6:30 PM": "Tennessee 7:20 PM",
 
     # USA - Enloteria (Fallback para Fijo y Corridos)
