@@ -36,6 +36,14 @@ URL_QUEMAITO = "https://enloteria.com/resultados-el-quemaito-mayor-hoy"
 URL_QUINIELON = "https://enloteria.com/resultados-el-quinielon-dia-hoy"
 ARCHIVO_JSON = "resultados.json"
 
+# Presupuesto por página de LotteryUSA. Con las 30 URLs actuales,
+# dos intentos y una pausa entre intentos, el peor caso de navegación
+# queda por debajo de 15 minutos y deja margen para las otras fuentes.
+LOTTERYUSA_MAX_ATTEMPTS = 2
+LOTTERYUSA_NAVIGATION_TIMEOUT_MS = 12000
+LOTTERYUSA_CARD_WAIT_MS = 1200
+LOTTERYUSA_RETRY_DELAY_SECONDS = 1
+
 
 # Matriz maestra de los sorteos que la aplicación espera (51 nombres).
 # Se usa para auditar cobertura: no bloquea la publicación de resultados parciales.
@@ -56,6 +64,27 @@ SORTEOS_ESPERADOS = [
     "Anguila 9 PM", "Florida 9:50 PM", "New York 10:30 PM",
     "New Jersey 10:50 PM", "Texas 11 PM", "Georgia 11:40 PM",
 ]
+# Alias inequívocos observados en los nombres publicados por EnLoteria.
+# No se incluyen nombres genéricos que puedan corresponder a más de un horario.
+ALIAS_SORTEOS = {
+    "anguilla 8am": "Anguila 8 AM",
+    "anguilla 9am": "Anguila 9 AM",
+    "anguilla 10am": "Anguila 10 AM",
+    "anguilla 11am": "Anguila 11 AM",
+    "anguilla 12pm": "Anguila 12 PM",
+    "anguilla 1pm": "Anguila 1 PM",
+    "haiti bolet 9:30 am": "Haití 1",
+    "haiti bolet 10:30 am": "Haití 2",
+    "haiti bolet 11:30 am": "Haití 3",
+    "el quemaito mayor": "Quemaito",
+    "el quinielon dia": "Quinielón",
+    "king lottery día": "King Lottery 12:30 PM",
+    "la suerte": "Suerte 12:30 PM",
+    "real": "Real 12:50 PM",
+    "lotedom": "Lotedom",
+    "la primera": "Primera",
+}
+
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
 
 URLS_MULTI = {
@@ -217,6 +246,49 @@ def calcular_fecha_esperada_usa(nombre_db):
 def normalizar_nombre(nombre):
     return " ".join(nombre.split())
 
+
+def canonicalizar_nombre_sorteo(nombre):
+    nombre = normalizar_nombre(str(nombre or ""))
+    return ALIAS_SORTEOS.get(nombre.casefold(), nombre)
+
+
+MESES_ES = {
+    "enero": 1, "febrero": 2, "marzo": 3, "abril": 4,
+    "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+    "septiembre": 9, "setiembre": 9, "octubre": 10,
+    "noviembre": 11, "diciembre": 12,
+}
+
+
+def extraer_fecha_resultado_enloteria(soup):
+    """Lee la fecha del primer resultado publicado en la página de EnLoteria."""
+    texto = soup.get_text(" ", strip=True)
+    patron = (
+        r"\b(?:(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\s+)?"
+        r"(\d{1,2})\s+de\s+"
+        r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)"
+        r"\s*,?\s*(?:de\s+)?(\d{4})\b"
+    )
+    coincidencia = re.search(patron, texto, re.IGNORECASE)
+    if not coincidencia:
+        return None
+    dia, mes, anio = coincidencia.groups()
+    try:
+        return datetime(int(anio), MESES_ES[mes.casefold()], int(dia)).date().isoformat()
+    except (KeyError, ValueError):
+        return None
+
+def extraer_resultado_reciente_enloteria(soup):
+    """Extrae solo el primer resultado publicado, no mezcla días del histórico."""
+    fecha = extraer_fecha_resultado_enloteria(soup)
+    numeros = extraer_numeros_validos(soup)
+    if not fecha or not numeros:
+        return None
+    # Las páginas de Quemaito Mayor y Quinielón Día publican un número
+    # por tarjeta; los elementos siguientes corresponden a días anteriores.
+    return {"fecha": fecha, "numeros": numeros[:1]}
+
+
 def extraer_numeros_validos(tarjeta_o_soup):
     bolas = tarjeta_o_soup.find_all(class_="result-number")
     if not bolas:
@@ -287,14 +359,16 @@ def scrape_especifica(page, url, nombre_forzado):
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(4000)
         soup = BeautifulSoup(page.content(), "html.parser")
-        numeros = extraer_numeros_validos(soup)[:3]
-        if numeros and len(numeros) >= 2:
+        resultado = extraer_resultado_reciente_enloteria(soup)
+        if resultado:
             return [{
                 "sorteo_nombre": nombre_forzado,
-                "numeros": numeros,
-                "fecha": calcular_fecha_sorteo_enloteria(nombre_forzado),
+                "numeros": resultado["numeros"],
+                "fecha": resultado["fecha"],
                 "fuente": "enloteria",
             }]
+        print(f"  ⚠️ {nombre_forzado}: no se pudo identificar un resultado con fecha; no se guarda.")
+        return []
     except Exception as e:
         print(f"  Error en scrape_especifica {nombre_forzado}: {e}")
     return []
@@ -365,11 +439,14 @@ def scrape_lotteryusa(page):
             for url in urls:
                 if exito_juego:
                     break
-                for intento in range(3):
+                # Dos intentos por URL con presupuesto acotado. La matriz actual tiene
+                # 30 URLs; los límites se prueban en tests para dejar margen
+                # al resto de fuentes dentro del timeout de Actions.
+                for intento in range(LOTTERYUSA_MAX_ATTEMPTS):
                     try:
-                        # ⬅️ CORREGIDO: Playwright en vez de requests
-                        page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                        page.wait_for_timeout(3000)  # pausa para JS
+                        # Playwright espera DOM listo; pausa breve para hidratar la tarjeta.
+                        page.goto(url, wait_until="domcontentloaded", timeout=LOTTERYUSA_NAVIGATION_TIMEOUT_MS)
+                        page.wait_for_timeout(LOTTERYUSA_CARD_WAIT_MS)
                         soup = BeautifulSoup(page.content(), 'html.parser')
                         tarjeta = _extraer_tarjeta_lotteryusa(soup)
                         if not tarjeta:
@@ -381,8 +458,8 @@ def scrape_lotteryusa(page):
                         # NO contra "hoy en ET". Permite capturar el sorteo nocturno
                         # de Georgia (11:34 PM) aunque el run caiga después de medianoche.
                         if fecha_tarjeta != fecha_esperada_local:
-                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/3.")
-                            time.sleep(2)
+                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/{LOTTERYUSA_MAX_ATTEMPTS}.")
+                            time.sleep(LOTTERYUSA_RETRY_DELAY_SECONDS)
                             continue
 
                         numeros = _extraer_numeros_lotteryusa(tarjeta)
@@ -412,8 +489,8 @@ def scrape_lotteryusa(page):
                         exito_total = True
                         break
                     except Exception as e:
-                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1} ({url}): {e}")
-                        time.sleep(2)
+                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1}/{LOTTERYUSA_MAX_ATTEMPTS} ({url}): {e}")
+                        time.sleep(LOTTERYUSA_RETRY_DELAY_SECONDS)
 
         if exito_total:
             juegos_faltantes = [j for j in juegos if not resultado_sorteo.get(j)]
@@ -438,7 +515,7 @@ def combinar_resultados(anterior, nuevo):
 
 def informar_cobertura(resultados):
     """Resumen de cobertura contra la matriz de sorteos, normalizando nombres."""
-    obtenidos = {normalizar_nombre(r.get("sorteo_nombre", "")).casefold() for r in resultados}
+    obtenidos = {canonicalizar_nombre_sorteo(r.get("sorteo_nombre", "")).casefold() for r in resultados}
     esperados = {normalizar_nombre(n).casefold() for n in SORTEOS_ESPERADOS}
     faltan = [n for n in SORTEOS_ESPERADOS if normalizar_nombre(n).casefold() not in obtenidos]
     print(f"\n=== AUDITORÍA MATRIZ ({len(SORTEOS_ESPERADOS)} sorteos configurados) ===")
@@ -461,6 +538,46 @@ def informar_cobertura(resultados):
         print("USA sin configuración directa:")
         for nombre in sin_config:
             print(f"  - {nombre}")
+
+
+
+def fusionar_historico(guardados, nuevos, dia_operativo):
+    """Preserva histórico y combina resultados del día sin borrar campos válidos."""
+    dic = {}
+    for registro in guardados:
+        if not isinstance(registro, dict):
+            continue
+        registro = dict(registro)
+        nombre = canonicalizar_nombre_sorteo(registro.get("sorteo_nombre"))
+        fecha = registro.get("fecha")
+        if not nombre or not fecha:
+            continue
+        registro["sorteo_nombre"] = nombre
+        clave = f"{nombre}|{fecha}"
+        if clave in dic:
+            dic[clave] = combinar_resultados(dic[clave], registro)
+        else:
+            dic[clave] = registro
+
+    for nuevo in nuevos:
+        if not isinstance(nuevo, dict):
+            continue
+        fecha = nuevo.get("fecha")
+        nombre = canonicalizar_nombre_sorteo(nuevo.get("sorteo_nombre"))
+        if fecha != dia_operativo:
+            print(f"⏭️ Fecha fuera del día operativo: {nombre} | {fecha}")
+            continue
+        if not nombre:
+            print("⏭️ Resultado nuevo sin nombre de sorteo; se omite.")
+            continue
+        nuevo = dict(nuevo)
+        nuevo["sorteo_nombre"] = nombre
+        clave = f"{nombre}|{fecha}"
+        if clave in dic:
+            dic[clave] = combinar_resultados(dic[clave], nuevo)
+        else:
+            dic[clave] = nuevo
+    return list(dic.values())
 
 
 def main():
@@ -526,6 +643,11 @@ def main():
 
         browser.close()
 
+    # Convertir únicamente alias explícitos; los nombres ambiguos permanecen intactos.
+    for resultado in todos_nuevos:
+        if isinstance(resultado, dict) and resultado.get("sorteo_nombre"):
+            resultado["sorteo_nombre"] = canonicalizar_nombre_sorteo(resultado["sorteo_nombre"])
+
     informar_cobertura(todos_nuevos)
 
     # Si el scraper no obtuvo absolutamente nada, no reemplazar el JSON por vacío.
@@ -544,43 +666,28 @@ def main():
             print(f"⚠️ No se pudo leer JSON previo: {e}")
             guardados = []
 
-    # Un único día operativo Cuba: desde 01:00 inclusive hasta 00:59
-    # del día calendario siguiente. No mezclar registros de días operativos.
-    fechas_validas = {dia_operativo}
-    dic = {}
-    for r in guardados:
-        if r.get("fecha") in fechas_validas and r.get("sorteo_nombre"):
-            clave = f"{r['sorteo_nombre']}|{r['fecha']}"
-            dic[clave] = r
+    # Conservar todo el histórico y aplicar fecha solo a resultados nuevos.
+    resultados_finales = fusionar_historico(guardados, todos_nuevos, dia_operativo)
 
-    for nuevo in todos_nuevos:
-        fecha = nuevo.get("fecha")
-        if fecha not in fechas_validas:
-            print(f"⏭️ Fecha demasiado antigua/futura: {nuevo.get('sorteo_nombre')} | {fecha}")
-            continue
-        clave = f"{nuevo['sorteo_nombre']}|{fecha}"
-        if clave in dic:
-            dic[clave] = combinar_resultados(dic[clave], nuevo)
-        else:
-            dic[clave] = nuevo
-
-    finales_filtrados = list(dic.values())
-    if not finales_filtrados:
-        print("⚠️ No hay resultados de la fecha actual para guardar. Se conserva JSON previo.")
+    if not resultados_finales:
+        print("⚠️ No hay resultados válidos para guardar. Se conserva JSON previo.")
         raise SystemExit(1)
 
     # Escritura atómica: evita dejar un JSON truncado si la ejecución falla.
     archivo_temporal = ARCHIVO_JSON + ".tmp"
     with open(archivo_temporal, "w", encoding="utf-8") as f:
-        json.dump(finales_filtrados, f, ensure_ascii=False, indent=2)
+        json.dump(resultados_finales, f, ensure_ascii=False, indent=2)
     os.replace(archivo_temporal, ARCHIVO_JSON)
 
-    print(f"✅ Guardados {len(finales_filtrados)} resultados del día operativo Cuba ({dia_operativo}; ventana 01:00–00:59).")
+    actuales = sum(1 for r in resultados_finales if r.get("fecha") == dia_operativo)
+    historicos = len(resultados_finales) - actuales
+    print(f"✅ Guardados {actuales} resultados del día operativo Cuba ({dia_operativo}; ventana 01:00–00:59).")
+    print(f"📚 Histórico conservado: {historicos} registros de días anteriores.")
     print("\n=== RESUMEN ===")
-    print(f"Total sorteos en JSON: {len(finales_filtrados)}")
+    print(f"Total registros en JSON: {len(resultados_finales)}")
     print(f"Fecha Cuba: {hoy_cuba}")
     print(f"Fecha ET: {hoy_et}")
-    informar_cobertura(finales_filtrados)
+    informar_cobertura([r for r in resultados_finales if r.get("fecha") == dia_operativo])
 
 if __name__ == "__main__":
     main()
