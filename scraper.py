@@ -87,6 +87,7 @@ ALIAS_SORTEOS = {
     "florida 1:35 pm": "Florida 1:30 PM",
     "florida 9:50 pm": "Florida 9:45 PM",
     "texas 10:12 pm": "Texas 11 PM",
+    "new jersey 10:57 pm": "New Jersey 10:50 PM",
 }
 
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
@@ -96,14 +97,6 @@ URLS_MULTI = {
         "pick4": ["https://www.lotteryusa.com/new-york/midday-win-4/"]},
     "New York 10:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/numbers/"],
         "pick4": ["https://www.lotteryusa.com/new-york/win-4/"]},
-    "New Jersey 12:50 PM": {
-        "pick3": ["https://www.lotteryusa.com/new-jersey/midday-pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/new-jersey/midday-pick-4/"],
-    },
-    "New Jersey 10:57 PM": {
-        "pick3": ["https://www.lotteryusa.com/new-jersey/pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/new-jersey/pick-4/"],
-    },
     "Georgia 12:30 PM": {
         "pick3": ["https://www.lotteryusa.com/georgia/midday-3/"],
         "pick4": ["https://www.lotteryusa.com/georgia/midday-4/"],
@@ -142,6 +135,11 @@ FLORIDA_PDF_URLS = {
 TEXAS_OFFICIAL_URLS = {
     "pick3": "https://www.texaslottery.com/export/sites/lottery/Games/Pick_3/",
     "pick4": "https://www.texaslottery.com/export/sites/lottery/Games/Daily_4/",
+}
+
+NJ_OFFICIAL_URLS = {
+    "pick3": "https://www.njlottery.com/en-us/drawgames/pick3.html",
+    "pick4": "https://www.njlottery.com/en-us/drawgames/pick4.html",
 }
 
 NOMBRES_IGNORADOS = {
@@ -560,6 +558,57 @@ def scrape_texas_oficial():
     return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
 
 
+
+def extraer_resultados_nj_html(html, cantidad):
+    """Lee filas oficiales MIDDAY/EVENING de NJ Lottery."""
+    soup = BeautifulSoup(html, "html.parser")
+    filas = []
+    for tabla in soup.find_all("table"):
+        for fila in tabla.find_all("tr"):
+            celdas = fila.find_all("td")
+            if len(celdas) < 3:
+                continue
+            texto_fecha = celdas[0].get_text(" ", strip=True)
+            fecha_match = re.search(r"\\b(\\d{1,2}/\\d{1,2}/\\d{4})\\s+(MIDDAY|EVENING)\\b", texto_fecha, re.IGNORECASE)
+            if not fecha_match:
+                continue
+            tipo = fecha_match.group(2).casefold()
+            numero = "".join(re.findall(r"\\d", celdas[2].get_text(" ", strip=True)))
+            if len(numero) < cantidad:
+                continue
+            fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
+            filas.append({"fecha_local": fecha_iso, "draw": tipo, "numero": numero[:cantidad]})
+    return filas
+
+
+def scrape_nj_oficial():
+    """Obtiene Pick-3 y Pick-4 desde las tablas de resultados de NJ Lottery."""
+    resultados = {}
+    por_juego = {"pick3": 3, "pick4": 4}
+    nombres = {"midday": "New Jersey 12:50 PM", "evening": "New Jersey 10:50 PM"}
+    for juego, url in NJ_OFFICIAL_URLS.items():
+        try:
+            respuesta = requests.get(url, timeout=(10, 30), headers={"User-Agent": "LottoBooM results checker/1.0"})
+            respuesta.raise_for_status()
+            filas = extraer_resultados_nj_html(respuesta.text, por_juego[juego])
+            for fila in filas:
+                nombre = nombres[fila["draw"]]
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                if fila["fecha_local"] != fecha_local_esperada:
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                    "fuente": "nj_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = fila["numero"]
+                print(f"  ✅ NJ Lottery oficial {nombre} {juego}: {fila['numero']}")
+        except Exception as error:
+            print(f"  ❌ NJ Lottery oficial {juego}: {error}")
+    return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -755,6 +804,13 @@ def main():
         todos_nuevos.extend(texas)
     except Exception as error:
         print(f"Error en Texas Lottery oficial: {error}")
+
+    try:
+        new_jersey = scrape_nj_oficial()
+        print(f"  → {len(new_jersey)} sorteos de New Jersey Lottery oficial")
+        todos_nuevos.extend(new_jersey)
+    except Exception as error:
+        print(f"Error en New Jersey Lottery oficial: {error}")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
