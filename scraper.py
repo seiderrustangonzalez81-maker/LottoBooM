@@ -569,11 +569,11 @@ def extraer_resultados_nj_html(html, cantidad):
             if len(celdas) < 3:
                 continue
             texto_fecha = celdas[0].get_text(" ", strip=True)
-            fecha_match = re.search(r"\\b(\\d{1,2}/\\d{1,2}/\\d{4})\\s+(MIDDAY|EVENING)\\b", texto_fecha, re.IGNORECASE)
+            fecha_match = re.search(r"\b(\d{1,2}/\d{1,2}/\d{4})\s+(MIDDAY|EVENING)\b", texto_fecha, re.IGNORECASE)
             if not fecha_match:
                 continue
             tipo = fecha_match.group(2).casefold()
-            numero = "".join(re.findall(r"\\d", celdas[2].get_text(" ", strip=True)))
+            numero = "".join(re.findall(r"\d", celdas[2].get_text(" ", strip=True)))
             if len(numero) < cantidad:
                 continue
             fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
