@@ -52,8 +52,9 @@ class ResultAliasTests(unittest.TestCase):
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(IMPORTER), "exec"), namespace)
         operational_date = namespace["fecha_operativa_cuba"]
 
-        before_boundary = datetime(2026, 12, 21, 0, 59, tzinfo=timezone.utc)
-        at_boundary = datetime(2026, 12, 21, 1, 0, tzinfo=timezone.utc)
+        cuba = timezone(timedelta(hours=-4))
+        before_boundary = datetime(2026, 12, 21, 0, 59, tzinfo=cuba)
+        at_boundary = datetime(2026, 12, 21, 1, 0, tzinfo=cuba)
         self.assertEqual(operational_date(before_boundary), date(2026, 12, 20))
         self.assertEqual(operational_date(at_boundary), date(2026, 12, 21))
 
