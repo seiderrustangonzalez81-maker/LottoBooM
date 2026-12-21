@@ -58,6 +58,18 @@ MAPEO_NOMBRES = {
     "Tennessee Día": "Tennessee 1:20 PM",
 }
 
+
+# Fuentes que entregan Pick2–Pick5/Pick3–Pick4 directamente.
+# EnLoteria se mantiene separado y nunca recibe fuentes desconocidas por caída al else.
+FUENTES_RESULTADOS_PICK = (
+    "lotteryusa",
+    "florida_lottery_official",
+    "texas_lottery_official",
+    "nj_lottery_official",
+    "tennessee_lottery_official",
+    "ny_state_gaming_commission",
+)
+
 TZ_CUBA = ZoneInfo('America/Havana')
 TZ_ESTE = ZoneInfo('America/New_York')
 DIAS_ES = {0: 'lunes', 1: 'martes', 2: 'miercoles', 3: 'jueves', 4: 'viernes', 5: 'sabado', 6: 'domingo'}
@@ -220,8 +232,13 @@ class Command(BaseCommand):
                 continue
 
             fuente = item.get("fuente", "")
+            if fuente not in FUENTES_RESULTADOS_PICK and fuente != "enloteria":
+                self.stdout.write(self.style.WARNING(
+                    f"⏭️ Resultado omitido: fuente no autorizada '{fuente}' para '{nombre_web}'."
+                ))
+                continue
 
-            # ── Filtro estricto por fuente ──
+            # ── Filtro estricto por día operativo ──
             if fuente == "enloteria":
                 if fecha != hoy_cuba:
                     self.stdout.write(self.style.WARNING(
@@ -240,7 +257,7 @@ class Command(BaseCommand):
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente in ("lotteryusa", "florida_lottery_official", "texas_lottery_official", "nj_lottery_official", "tennessee_lottery_official"):
+            if fuente in FUENTES_RESULTADOS_PICK:
                 pick2_val = item.get("pick2", "")
                 pick3_val = item.get("pick3", "")
                 pick4_val = item.get("pick4", "")
@@ -258,13 +275,13 @@ class Command(BaseCommand):
                     corrido1_val = pick3_val[:2].zfill(2)
                     corrido2_val = (pick3_val[0] + pick3_val[2]).zfill(2)
 
-                if nombre_db in sorteos_con_enloteria:
+                if fuente == "lotteryusa" and nombre_db in sorteos_con_enloteria:
                     if resultado_existente and resultado_existente.fijo:
                         fijo_val = resultado_existente.fijo
                         corrido1_val = resultado_existente.corrido_1
                         corrido2_val = resultado_existente.corrido_2
 
-            else:  # enloteria
+            elif fuente == "enloteria":  # Solo EnLoteria explícita
                 raw_nums = [str(x).strip() for x in item.get("numeros", [])]
                 fijo_val = raw_nums[0].zfill(2) if len(raw_nums) > 0 else ''
                 corrido1_val = raw_nums[1].zfill(2) if len(raw_nums) > 1 else ''
