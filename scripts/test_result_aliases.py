@@ -99,6 +99,10 @@ class ResultAliasTests(unittest.TestCase):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         expected = {
             "Anguilla 8AM": "Anguila 8 AM",
+            "Anguilla 10PM": "Anguila 10 PM",
+            "King Lottery Día": "King Lottery 12:30 PM",
+            "King Lottery Noche": "King Lottery 7:30 PM",
+            "Loteka 7:50 PM": "Loteka 7:55 PM",
             "Haiti Bolet 9:30 AM": "Haití 1",
             "Haiti Bolet 10:30 AM": "Haití 2",
             "Haiti Bolet 11:30 AM": "Haití 3",
@@ -138,7 +142,7 @@ class ResultAliasTests(unittest.TestCase):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         catalog = load_catalog_names()
         sources = [
-            "Anguilla 8AM", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
+            "Anguilla 8AM", "Anguilla 10PM", "King Lottery Día", "King Lottery Noche", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
             "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM", "Haiti Bolet 6:30 PM",
             "Haiti Bolet 7:30 PM", "El Quemaito Mayor", "El Quinielón Día",
             "La Primera", "La Suerte", "Real", "Texas 10:12 PM", "Texas 11 AM",
