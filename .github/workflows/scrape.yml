@@ -15,6 +15,8 @@ on:
       - 'sorteos/fixtures/sorteos.json'
       - 'resultados/views.py'
       - 'resultados/tests.py'
+      - 'resultados/procesamiento.py'
+      - 'resultados/reconciliacion.py'
       - 'roles/utils.py'
       - 'roles/tests.py'
       - '.github/workflows/scrape.yml'
@@ -48,6 +50,8 @@ jobs:
             financial:
               - 'resultados/views.py'
               - 'resultados/tests.py'
+              - 'resultados/procesamiento.py'
+              - 'resultados/reconciliacion.py'
               - 'roles/utils.py'
               - 'roles/tests.py'
 
@@ -84,7 +88,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
       - name: Compile changed financial modules
-        run: python -m py_compile resultados/views.py resultados/tests.py roles/utils.py
+        run: python -m py_compile resultados/views.py resultados/tests.py resultados/procesamiento.py resultados/reconciliacion.py roles/utils.py
       - name: Run targeted prize safety tests
         env:
           DJANGO_SETTINGS_MODULE: LottoBooM.settings
