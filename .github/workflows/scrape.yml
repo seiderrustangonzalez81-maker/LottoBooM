@@ -7,14 +7,49 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+    paths:
+      - 'scraper.py'
+      - 'tests/**'
+      - 'sorteos/management/commands/load_results.py'
+      - 'scripts/test_result_aliases.py'
+      - 'sorteos/fixtures/sorteos.json'
+      - 'resultados/views.py'
+      - 'resultados/tests.py'
+      - 'roles/utils.py'
+      - 'roles/tests.py'
+      - '.github/workflows/scrape.yml'
 
 concurrency:
   group: scrape-loterias-main
   cancel-in-progress: false
 
 jobs:
-  validate-pr:
+  changes:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      scraper: ${{ steps.filter.outputs.scraper }}
+      financial: ${{ steps.filter.outputs.financial }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            scraper:
+              - 'scraper.py'
+              - 'tests/**'
+              - 'sorteos/management/commands/load_results.py'
+              - 'scripts/test_result_aliases.py'
+              - 'sorteos/fixtures/sorteos.json'
+            financial:
+              - 'resultados/views.py'
+              - 'resultados/tests.py'
+              - 'roles/utils.py'
+              - 'roles/tests.py'
+
+  validate-pr:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.scraper == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout pull request
@@ -27,6 +62,28 @@ jobs:
         run: |
           python -m py_compile scraper.py
           python scripts/check_scraper_startup.py
+
+  financial-safety:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.financial == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Run targeted prize safety tests
+        env:
+          DJANGO_SETTINGS_MODULE: LottoBooM.settings
+        run: |
+          python manage.py test resultados.tests.PrizeReversalSafetyTests --verbosity=2
 
   scrape:
     if: github.event_name != 'pull_request'
