@@ -2,6 +2,7 @@ import json
 import os
 import time
 import re
+from io import BytesIO
 import requests
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -36,8 +37,16 @@ URL_QUEMAITO = "https://enloteria.com/resultados-el-quemaito-mayor-hoy"
 URL_QUINIELON = "https://enloteria.com/resultados-el-quinielon-dia-hoy"
 ARCHIVO_JSON = "resultados.json"
 
+# Presupuesto por página de LotteryUSA. Con las 6 URLs restantes,
+# dos intentos y una pausa entre intentos, el peor caso de navegación
+# queda por debajo de 15 minutos y deja margen para las otras fuentes.
+LOTTERYUSA_MAX_ATTEMPTS = 2
+LOTTERYUSA_NAVIGATION_TIMEOUT_MS = 12000
+LOTTERYUSA_CARD_WAIT_MS = 1200
+LOTTERYUSA_RETRY_DELAY_SECONDS = 1
 
-# Matriz maestra de los sorteos que la aplicación espera (51 nombres).
+
+# Matriz maestra de los sorteos que la aplicación espera (53 nombres).
 # Se usa para auditar cobertura: no bloquea la publicación de resultados parciales.
 SORTEOS_ESPERADOS = [
     "Anguila 8 AM", "Anguila 9 AM", "Haití 1", "Anguila 10 AM",
@@ -46,45 +55,48 @@ SORTEOS_ESPERADOS = [
     "Quinielón", "Suerte 12:30 PM", "King Lottery 12:30 PM",
     "Georgia 12:30 PM", "Real 12:50 PM", "New Yol Real 12:50 PM",
     "New Jersey 12:50 PM", "Anguila 1 PM", "Tennessee 1:20 PM",
-    "Texas 1:20 PM", "Florida 1:35 PM", "Anguila 2 PM",
+    "Texas 1:20 PM", "Florida 1:30 PM", "Anguila 2 PM",
     "Gana Más 2:30 PM", "New York 2:30 PM", "Anguila 3 PM",
     "Anguila 4 PM", "Anguila 5 PM", "Haití 4", "Suerte 6 PM",
     "Anguila 6 PM", "Haití 5", "Anguila 7 PM", "Primera 7 PM",
     "Georgia 7 PM", "Texas 7 PM", "Tennessee 7:20 PM",
-    "King Lottery 7:30 PM", "Haití 6", "Loteka 7:50 PM", "Tok 3",
+    "King Lottery 7:30 PM", "Haití 6", "Loteka 7:55 PM", "Tok 3",
     "Anguila 8 PM", "Nacional", "Leidsa 8:55 PM", "Pega 3+",
-    "Anguila 9 PM", "Florida 9:50 PM", "New York 10:30 PM",
+    "Anguila 9 PM", "Florida 9:45 PM", "New York 10:30 PM",
     "New Jersey 10:50 PM", "Texas 11 PM", "Georgia 11:40 PM",
 ]
+# Alias inequívocos observados en los nombres publicados por EnLoteria.
+# No se incluyen nombres genéricos que puedan corresponder a más de un horario.
+ALIAS_SORTEOS = {
+    "anguilla 8am": "Anguila 8 AM",
+    "anguilla 9am": "Anguila 9 AM",
+    "anguilla 10am": "Anguila 10 AM",
+    "anguilla 11am": "Anguila 11 AM",
+    "anguilla 12pm": "Anguila 12 PM",
+    "anguilla 1pm": "Anguila 1 PM",
+    "haiti bolet 9:30 am": "Haití 1",
+    "haiti bolet 10:30 am": "Haití 2",
+    "haiti bolet 11:30 am": "Haití 3",
+    "el quemaito mayor": "Quemaito",
+    "el quinielon dia": "Quinielón",
+    "king lottery día": "King Lottery 12:30 PM",
+    "la suerte": "Suerte 12:30 PM",
+    "real": "Real 12:50 PM",
+    "lotedom": "Lotedom",
+    "la primera": "Primera",
+    "florida 1:35 pm": "Florida 1:30 PM",
+    "florida 9:50 pm": "Florida 9:45 PM",
+    "texas 10:12 pm": "Texas 11 PM",
+    "new jersey 10:57 pm": "New Jersey 10:50 PM",
+    "tennessee 6:30 pm": "Tennessee 7:20 PM",
+    "georgia 12:29 pm": "Georgia 12:30 PM",
+    "georgia 6:59 pm": "Georgia 7 PM",
+    "georgia 11:34 pm": "Georgia 11:40 PM",
+}
+
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
 
 URLS_MULTI = {
-    "Florida 1:35 PM": {
-        "pick2": ["https://www.lotteryusa.com/florida/pick-2-midday/"],
-        "pick3": ["https://www.lotteryusa.com/florida/midday-pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/florida/midday-pick-4/"],
-        "pick5": ["https://www.lotteryusa.com/florida/pick-5-midday/"],
-    },
-    "Florida 9:45 PM": {
-        "pick2": ["https://www.lotteryusa.com/florida/pick-2/"],
-        "pick3": ["https://www.lotteryusa.com/florida/pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/florida/pick-4/"],
-        "pick5": ["https://www.lotteryusa.com/florida/pick-5/"],
-    },
-    "Texas 1:20 PM": {"pick3": ["https://www.lotteryusa.com/texas/midday-pick-3/"]},
-    "Texas 10:12 PM": {"pick3": ["https://www.lotteryusa.com/texas/pick-3/"]},
-    "New York 2:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/midday-numbers/"],
-        "pick4": ["https://www.lotteryusa.com/new-york/midday-win-4/"]},
-    "New York 10:30 PM": {"pick3": ["https://www.lotteryusa.com/new-york/numbers/"],
-        "pick4": ["https://www.lotteryusa.com/new-york/win-4/"]},
-    "New Jersey 12:50 PM": {
-        "pick3": ["https://www.lotteryusa.com/new-jersey/midday-pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/new-jersey/midday-pick-4/"],
-    },
-    "New Jersey 10:57 PM": {
-        "pick3": ["https://www.lotteryusa.com/new-jersey/pick-3/"],
-        "pick4": ["https://www.lotteryusa.com/new-jersey/pick-4/"],
-    },
     "Georgia 12:30 PM": {
         "pick3": ["https://www.lotteryusa.com/georgia/midday-3/"],
         "pick4": ["https://www.lotteryusa.com/georgia/midday-4/"],
@@ -97,21 +109,32 @@ URLS_MULTI = {
         "pick3": ["https://www.lotteryusa.com/georgia/cash-3/"],
         "pick4": ["https://www.lotteryusa.com/georgia/cash-4/"],
     },
-    # Tennessee Morning (la matriz de la app lo etiqueta 10:20 AM).
-    # LotteryUSA publica Cash 3 Morning y Cash 4 Morning.
-    "Tennessee 10:20 AM": {
-        "pick3": ["https://www.lotteryusa.com/tennessee/morning-cash-3/"],
-        "pick4": ["https://www.lotteryusa.com/tennessee/morning-cash-4/"],
-    },
-    "Tennessee 1:20 PM": {
-        "pick3": ["https://www.lotteryusa.com/tennessee/midday-cash-3/"],
-        "pick4": ["https://www.lotteryusa.com/tennessee/midday-cash-4/"],
-    },
-    "Tennessee 6:30 PM": {
-        "pick3": ["https://www.lotteryusa.com/tennessee/cash-3/"],
-        "pick4": ["https://www.lotteryusa.com/tennessee/cash-4/"],
-    },
 }
+
+FLORIDA_PDF_URLS = {
+    "pick2": "https://files.floridalottery.com/exptkt/pick2_winning-numbers-history.pdf",
+    "pick3": "https://files.floridalottery.com/exptkt/pick3_winning-numbers-history.pdf",
+    "pick4": "https://files.floridalottery.com/exptkt/pick4_winning-numbers-history.pdf",
+    "pick5": "https://files.floridalottery.com/exptkt/pick5_winning-numbers-history.pdf",
+}
+
+TEXAS_OFFICIAL_URLS = {
+    "pick3": "https://www.texaslottery.com/export/sites/lottery/Games/Pick_3/",
+    "pick4": "https://www.texaslottery.com/export/sites/lottery/Games/Daily_4/",
+}
+
+NJ_OFFICIAL_URLS = {
+    "pick3": "https://www.njlottery.com/en-us/drawgames/pick3.html",
+    "pick4": "https://www.njlottery.com/en-us/drawgames/pick4.html",
+}
+
+NY_OFFICIAL_API_URL = "https://data.ny.gov/resource/hsys-3def.json"
+
+TENNESSEE_OFFICIAL_URLS = {
+    "pick3": "https://tnlottery.com/winning-numbers/cash3/",
+    "pick4": "https://tnlottery.com/winning-numbers/cash4/",
+}
+
 NOMBRES_IGNORADOS = {
     "Georgia Día", "Georgia Tarde", "Florida Tarde", "Florida Noche",
     "New York Tarde", "New Jersey Tarde", "Texas Tarde", "Tennessee Día",
@@ -217,6 +240,49 @@ def calcular_fecha_esperada_usa(nombre_db):
 def normalizar_nombre(nombre):
     return " ".join(nombre.split())
 
+
+def canonicalizar_nombre_sorteo(nombre):
+    nombre = normalizar_nombre(str(nombre or ""))
+    return ALIAS_SORTEOS.get(nombre.casefold(), nombre)
+
+
+MESES_ES = {
+    "enero": 1, "febrero": 2, "marzo": 3, "abril": 4,
+    "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+    "septiembre": 9, "setiembre": 9, "octubre": 10,
+    "noviembre": 11, "diciembre": 12,
+}
+
+
+def extraer_fecha_resultado_enloteria(soup):
+    """Lee la fecha del primer resultado publicado en la página de EnLoteria."""
+    texto = soup.get_text(" ", strip=True)
+    patron = (
+        r"\b(?:(?:lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\s+)?"
+        r"(\d{1,2})\s+de\s+"
+        r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)"
+        r"\s*,?\s*(?:de\s+)?(\d{4})\b"
+    )
+    coincidencia = re.search(patron, texto, re.IGNORECASE)
+    if not coincidencia:
+        return None
+    dia, mes, anio = coincidencia.groups()
+    try:
+        return datetime(int(anio), MESES_ES[mes.casefold()], int(dia)).date().isoformat()
+    except (KeyError, ValueError):
+        return None
+
+def extraer_resultado_reciente_enloteria(soup):
+    """Extrae solo el primer resultado publicado, no mezcla días del histórico."""
+    fecha = extraer_fecha_resultado_enloteria(soup)
+    numeros = extraer_numeros_validos(soup)
+    if not fecha or not numeros:
+        return None
+    # Las páginas de Quemaito Mayor y Quinielón Día publican un número
+    # por tarjeta; los elementos siguientes corresponden a días anteriores.
+    return {"fecha": fecha, "numeros": numeros[:1]}
+
+
 def extraer_numeros_validos(tarjeta_o_soup):
     bolas = tarjeta_o_soup.find_all(class_="result-number")
     if not bolas:
@@ -287,14 +353,16 @@ def scrape_especifica(page, url, nombre_forzado):
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(4000)
         soup = BeautifulSoup(page.content(), "html.parser")
-        numeros = extraer_numeros_validos(soup)[:3]
-        if numeros and len(numeros) >= 2:
+        resultado = extraer_resultado_reciente_enloteria(soup)
+        if resultado:
             return [{
                 "sorteo_nombre": nombre_forzado,
-                "numeros": numeros,
-                "fecha": calcular_fecha_sorteo_enloteria(nombre_forzado),
+                "numeros": resultado["numeros"],
+                "fecha": resultado["fecha"],
                 "fuente": "enloteria",
             }]
+        print(f"  ⚠️ {nombre_forzado}: no se pudo identificar un resultado con fecha; no se guarda.")
+        return []
     except Exception as e:
         print(f"  Error en scrape_especifica {nombre_forzado}: {e}")
     return []
@@ -345,6 +413,550 @@ def _extraer_numeros_lotteryusa(tarjeta):
     return []
 
 # ⬅️ CORREGIDO: ahora recibe `page` de Playwright y navega con él (evita los 403)
+
+def extraer_resultados_florida_pdf_texto(texto, cantidad):
+    """Extrae filas recientes Midday/Evening del PDF oficial de Florida Lottery."""
+    fechas = list(re.finditer(r"\b(\d{1,2}/\d{1,2}/\d{4})\b", texto))
+    filas = []
+    for indice, fecha_match in enumerate(fechas):
+        fin = fechas[indice + 1].start() if indice + 1 < len(fechas) else len(texto)
+        segmento = texto[fecha_match.end():fin]
+        fila = re.match(r"\s*(.*?)\s+FB\s+(\d)(?:\s+(.*?)\s+FB\s+(\d))?", segmento, re.IGNORECASE | re.DOTALL)
+        if not fila:
+            continue
+        midday = "".join(re.findall(r"\d", fila.group(1)))
+        evening = "".join(re.findall(r"\d", fila.group(3) or ""))
+        if len(midday) != cantidad:
+            midday = ""
+        if len(evening) != cantidad:
+            evening = ""
+        if not midday and not evening:
+            continue
+        try:
+            fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
+        except ValueError:
+            continue
+        filas.append({"fecha_local": fecha_iso, "midday": midday, "evening": evening})
+    return filas
+
+
+def scrape_florida_oficial():
+    """Lee los PDFs de resultados publicados por Florida Lottery; no usa el agregador."""
+    from pypdf import PdfReader
+
+    resultados = {}
+    por_juego = {"pick2": 2, "pick3": 3, "pick4": 4, "pick5": 5}
+    for juego, url in FLORIDA_PDF_URLS.items():
+        try:
+            respuesta = requests.get(
+                url,
+                timeout=(10, 30),
+                headers={"User-Agent": "LottoBooM results checker/1.0"},
+            )
+            respuesta.raise_for_status()
+            lector = PdfReader(BytesIO(respuesta.content))
+            texto = lector.pages[0].extract_text() or ""
+            filas = extraer_resultados_florida_pdf_texto(texto, por_juego[juego])
+            if not filas:
+                print(f"  ⚠️ Florida oficial {juego}: no se encontraron filas interpretables en el PDF.")
+                continue
+            filas_por_fecha = {fila["fecha_local"]: fila for fila in filas}
+
+            for nombre, columna in (("Florida 1:30 PM", "midday"), ("Florida 9:45 PM", "evening")):
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                fila_esperada = filas_por_fecha.get(fecha_local_esperada)
+                numero = fila_esperada.get(columna, "") if fila_esperada else ""
+                if not numero:
+                    print(f"  ⏭️ Florida {juego}/{nombre}: no hay resultado oficial para {fecha_local_esperada}.")
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre,
+                    "fecha": fecha_cuba,
+                    "fuente": "florida_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = numero
+                print(f"  ✅ Florida Lottery oficial {nombre} {juego}: {numero}")
+        except Exception as error:
+            print(f"  ❌ Florida Lottery oficial {juego}: {error}")
+
+    return [registro for registro in resultados.values() if any(registro[j] for j in por_juego)]
+
+
+
+def extraer_resultados_texas_html(html, cantidad):
+    """Lee la tabla oficial de Texas Lottery: Morning, Day, Evening y Night."""
+    soup = BeautifulSoup(html, "html.parser")
+    filas = []
+    for tabla in soup.find_all("table"):
+        encabezado = tabla.get_text(" ", strip=True).casefold()
+        if "morning winning numbers" not in encabezado or "night winning numbers" not in encabezado:
+            continue
+        for fila in tabla.find_all("tr"):
+            celdas = fila.find_all("td")
+            if len(celdas) < 9:
+                continue
+            fecha_match = re.search(r"\b(\d{1,2}/\d{1,2}/\d{4})\b", celdas[0].get_text(" ", strip=True))
+            if not fecha_match:
+                continue
+            resultados = {}
+            for nombre, indice in (("morning", 1), ("day", 3), ("evening", 5), ("night", 7)):
+                numero = "".join(re.findall(r"\d", celdas[indice].get_text(" ", strip=True)))
+                resultados[nombre] = numero if len(numero) == cantidad else ""
+            if any(resultados.values()):
+                fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
+                filas.append({"fecha_local": fecha_iso, **resultados})
+        if filas:
+            return filas
+    return filas
+
+
+def scrape_texas_oficial():
+    """Obtiene Pick 3 y Daily 4 directamente de Texas Lottery."""
+    resultados = {}
+    por_juego = {"pick3": 3, "pick4": 4}
+    sorteos = {
+        "morning": "Texas 11 AM",
+        "day": "Texas 1:20 PM",
+        "evening": "Texas 7 PM",
+        "night": "Texas 11 PM",
+    }
+    for juego, url in TEXAS_OFFICIAL_URLS.items():
+        try:
+            respuesta = requests.get(url, timeout=(10, 30), headers={"User-Agent": "LottoBooM results checker/1.0"})
+            respuesta.raise_for_status()
+            filas = extraer_resultados_texas_html(respuesta.text, por_juego[juego])
+            filas_por_fecha = {fila["fecha_local"]: fila for fila in filas}
+            if not filas_por_fecha:
+                print(f"  ⚠️ Texas Lottery oficial {juego}: no se encontraron filas válidas.")
+                continue
+            for tipo, nombre in sorteos.items():
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                fila = filas_por_fecha.get(fecha_local_esperada)
+                numero = fila.get(tipo, "") if fila else ""
+                if not numero:
+                    print(f"  ⏭️ Texas {juego}/{nombre}: sin resultado oficial para {fecha_local_esperada}.")
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                    "fuente": "texas_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = numero
+                print(f"  ✅ Texas Lottery oficial {nombre} {juego}: {numero}")
+        except Exception as error:
+            print(f"  ❌ Texas Lottery oficial {juego}: {error}")
+    return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
+
+
+
+def extraer_resultados_nj_html(html, cantidad):
+    """Lee filas oficiales MIDDAY/EVENING de NJ Lottery."""
+    soup = BeautifulSoup(html, "html.parser")
+    filas = []
+    for tabla in soup.find_all("table"):
+        for fila in tabla.find_all("tr"):
+            celdas = fila.find_all("td")
+            if len(celdas) < 3:
+                continue
+            texto_fecha = celdas[0].get_text(" ", strip=True)
+            fecha_match = re.search(r"\b(\d{1,2}/\d{1,2}/\d{4})\s+(MIDDAY|EVENING)\b", texto_fecha, re.IGNORECASE)
+            if not fecha_match:
+                continue
+            tipo = fecha_match.group(2).casefold()
+            numero = "".join(re.findall(r"\d", celdas[2].get_text(" ", strip=True)))
+            if len(numero) < cantidad:
+                continue
+            fecha_iso = datetime.strptime(fecha_match.group(1), "%m/%d/%Y").date().isoformat()
+            filas.append({"fecha_local": fecha_iso, "draw": tipo, "numero": numero[:cantidad]})
+    return filas
+
+
+def scrape_nj_oficial():
+    """Obtiene Pick-3 y Pick-4 desde las tablas de resultados de NJ Lottery."""
+    resultados = {}
+    por_juego = {"pick3": 3, "pick4": 4}
+    nombres = {"midday": "New Jersey 12:50 PM", "evening": "New Jersey 10:50 PM"}
+    for juego, url in NJ_OFFICIAL_URLS.items():
+        try:
+            respuesta = requests.get(url, timeout=(10, 30), headers={"User-Agent": "LottoBooM results checker/1.0"})
+            respuesta.raise_for_status()
+            filas = extraer_resultados_nj_html(respuesta.text, por_juego[juego])
+            for fila in filas:
+                nombre = nombres[fila["draw"]]
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                if fila["fecha_local"] != fecha_local_esperada:
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                    "fuente": "nj_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = fila["numero"]
+                print(f"  ✅ NJ Lottery oficial {nombre} {juego}: {fila['numero']}")
+        except Exception as error:
+            print(f"  ❌ NJ Lottery oficial {juego}: {error}")
+    return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
+
+
+
+def extraer_resultados_tennessee_html(html, cantidad):
+    """Lee las tarjetas oficiales de Cash 3/Cash 4 y sus tres turnos diarios."""
+    soup = BeautifulSoup(html, "html.parser")
+    lineas = [line.strip() for line in soup.get_text("\n", strip=True).splitlines() if line.strip()]
+    inicio = next((i for i, line in enumerate(lineas) if "SEARCH FOR WINNING NUMBERS BY DATE" in line.upper()), 0)
+    filas = []
+    fecha_actual = None
+    patron_fecha = re.compile(r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})$", re.IGNORECASE)
+    turnos = {"morning", "midday", "evening"}
+    for indice in range(inicio, len(lineas)):
+        linea = lineas[indice]
+        fecha_match = patron_fecha.match(linea)
+        if fecha_match:
+            try:
+                fecha_actual = datetime.strptime(fecha_match.group(1), "%B %d, %Y").date().isoformat()
+            except ValueError:
+                fecha_actual = None
+            continue
+        if fecha_actual and linea.casefold() in turnos:
+            digitos = []
+            for siguiente in lineas[indice + 1:]:
+                if siguiente.casefold() in turnos or patron_fecha.match(siguiente) or "TOTAL PAYOUT" in siguiente.upper():
+                    break
+                if re.fullmatch(r"\d", siguiente):
+                    digitos.append(siguiente)
+                elif digitos:
+                    break
+            if len(digitos) >= cantidad:
+                filas.append({"fecha_local": fecha_actual, "draw": linea.casefold(), "numero": "".join(digitos[:cantidad])})
+    return filas
+
+
+def scrape_tennessee_oficial():
+    """Obtiene Cash 3 y Cash 4 directamente de Tennessee Lottery."""
+    resultados = {}
+    por_juego = {"pick3": 3, "pick4": 4}
+    nombres = {
+        "morning": "Tennessee 10:20 AM",
+        "midday": "Tennessee 1:20 PM",
+        "evening": "Tennessee 7:20 PM",
+    }
+    for juego, url in TENNESSEE_OFFICIAL_URLS.items():
+        try:
+            respuesta = requests.get(url, timeout=(10, 30), headers={"User-Agent": "LottoBooM results checker/1.0"})
+            respuesta.raise_for_status()
+            filas = extraer_resultados_tennessee_html(respuesta.text, por_juego[juego])
+            for fila in filas:
+                nombre = nombres[fila["draw"]]
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+                if fila["fecha_local"] != fecha_local_esperada:
+                    continue
+                registro = resultados.setdefault(nombre, {
+                    "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                    "fuente": "tennessee_lottery_official",
+                    "pick2": "", "pick3": "", "pick4": "", "pick5": "",
+                    "fijo": "", "corrido_1": "", "corrido_2": "",
+                })
+                registro[juego] = fila["numero"]
+                print(f"  ✅ Tennessee Lottery oficial {nombre} {juego}: {fila['numero']}")
+        except Exception as error:
+            print(f"  ❌ Tennessee Lottery oficial {juego}: {error}")
+    return [registro for registro in resultados.values() if registro["pick3"] or registro["pick4"]]
+
+
+
+def extraer_resultados_ny_json(datos):
+    """Normaliza filas del conjunto público de NY State Gaming Commission."""
+    filas = []
+    for item in datos:
+        fecha = str(item.get("draw_date", ""))[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha):
+            continue
+        filas.append({
+            "fecha_local": fecha,
+            "midday_pick3": str(item.get("midday_daily", "") or "").strip(),
+            "midday_pick4": str(item.get("midday_win_4", "") or "").strip(),
+            "evening_pick3": str(item.get("evening_daily", "") or "").strip(),
+            "evening_pick4": str(item.get("evening_win_4", "") or "").strip(),
+        })
+    return filas
+
+
+def scrape_new_york_oficial():
+    """Obtiene Numbers/Win-4 desde el dataset publicado por NY State Gaming Commission."""
+    resultados = {}
+    try:
+        respuesta = requests.get(
+            NY_OFFICIAL_API_URL,
+            params={"$limit": 10, "$order": "draw_date DESC"},
+            timeout=(10, 30),
+            headers={"User-Agent": "LottoBooM results checker/1.0"},
+        )
+        respuesta.raise_for_status()
+        filas = extraer_resultados_ny_json(respuesta.json())
+        for nombre, columna3, columna4 in (
+            ("New York 2:30 PM", "midday_pick3", "midday_pick4"),
+            ("New York 10:30 PM", "evening_pick3", "evening_pick4"),
+        ):
+            fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre)
+            fila = next((x for x in filas if x["fecha_local"] == fecha_local_esperada), None)
+            if not fila:
+                print(f"  ⏭️ New York oficial {nombre}: sin fila para {fecha_local_esperada}.")
+                continue
+            pick3 = fila[columna3] if re.fullmatch(r"\d{3}", fila[columna3]) else ""
+            pick4 = fila[columna4] if re.fullmatch(r"\d{4}", fila[columna4]) else ""
+            if not pick3 and not pick4:
+                continue
+            resultados[nombre] = {
+                "sorteo_nombre": nombre, "fecha": fecha_cuba,
+                "fuente": "ny_state_gaming_commission",
+                "pick2": "", "pick3": pick3, "pick4": pick4, "pick5": "",
+                "fijo": "", "corrido_1": "", "corrido_2": "",
+            }
+            print(f"  ✅ NY State Gaming Commission {nombre}: Pick3={pick3 or '-'} Pick4={pick4 or '-'}")
+    except Exception as error:
+        print(f"  ❌ New York oficial: {error}")
+    return list(resultados.values())
+
+
+
+def extraer_resultados_georgia_html(html, cantidad):
+    """Extrae Midday/Evening/Night desde la página oficial Cash 3 o Cash 4."""
+    soup = BeautifulSoup(html, "html.parser")
+    texto = soup.get_text(" ", strip=True)
+    patron = re.compile(
+        rf"\b(Midday|Evening|Night)\s*"
+        rf"\((\d{{1,2}}/\d{{1,2}}/\d{{4}})\)\s*"
+        rf"((?:\d\s+){{{cantidad - 1}}}\d)\b"
+    )
+    resultados = {}
+    for etiqueta, fecha_raw, numeros_raw in patron.findall(texto):
+        try:
+            fecha_local = datetime.strptime(fecha_raw, "%m/%d/%Y").strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+        numeros = "".join(re.findall(r"\d", numeros_raw))
+        if len(numeros) == cantidad:
+            resultados[etiqueta] = {"fecha_local": fecha_local, "numeros": numeros}
+    return resultados
+
+
+def extraer_resultados_anguilla_html(html, fecha_esperada):
+    """Lee la Quiniela horaria de Madroka Anguilla desde su web oficial."""
+    soup = BeautifulSoup(html, "html.parser")
+    texto = soup.get_text(" ", strip=True)
+    patron_draw = re.compile(
+        r"Draw\s+(\d{1,2}:\d{2}\s*(?:AM|PM))\.?\s*(\d{2}/\d{2}/\d{4})",
+        re.IGNORECASE,
+    )
+    cabeceras = list(patron_draw.finditer(texto))
+    if not cabeceras:
+        return []
+
+    # La portada muestra primero Quiniela y después Anguilla Pale.
+    # Aislar el primer bloque evita leer por error sus cuatro posiciones.
+    inicio = cabeceras[0].start()
+    fin = cabeceras[1].start() if len(cabeceras) > 1 else len(texto)
+    bloque = texto[inicio:fin]
+    filas = []
+
+    def agregar(hora_raw, fecha_raw, numeros):
+        try:
+            fecha = datetime.strptime(fecha_raw, "%d/%m/%Y").date().isoformat()
+            hora = datetime.strptime(
+                hora_raw.upper().replace(" ", ""), "%I:%M%p"
+            )
+        except ValueError:
+            return
+        if fecha != fecha_esperada:
+            return
+        hora_num = int(hora.strftime("%I"))
+        periodo = hora.strftime("%p")
+        nombre = f"Anguila {hora_num} {periodo}"
+        filas.append({
+            "sorteo_nombre": nombre,
+            "fecha": fecha,
+            "fuente": "anguilla_lottery_official",
+            "pick2": "",
+            "pick3": "",
+            "pick4": "",
+            "pick5": "",
+            "fijo": numeros[0],
+            "corrido_1": numeros[1],
+            "corrido_2": numeros[2],
+        })
+
+    principal = re.search(
+        r"Draw\s+(\d{1,2}:\d{2}\s*(?:AM|PM))\.?\s*"
+        r"(\d{2}/\d{2}/\d{4})\s+FIRST\s+(\d{2})\s+"
+        r"SECOND\s+(\d{2})\s+THIRD\s+(\d{2})",
+        bloque,
+        re.IGNORECASE,
+    )
+    if principal:
+        agregar(principal.group(1), principal.group(2), principal.group(3, 4, 5))
+
+    patron_fila = re.compile(
+        r"\b(\d{1,2}:\d{2}\s*(?:AM|PM))\s+"
+        r"(\d{2}/\d{2}/\d{4})\s+"
+        r"(\d{2})\s+(\d{2})\s+(\d{2})\b",
+        re.IGNORECASE,
+    )
+    for fila in patron_fila.finditer(bloque):
+        agregar(fila.group(1), fila.group(2), fila.group(3, 4, 5))
+
+    unicos = {}
+    for fila in filas:
+        unicos[fila["sorteo_nombre"]] = fila
+    return list(unicos.values())
+
+
+def scrape_anguilla_oficial(page, fecha_esperada):
+    """Consulta la Quiniela horaria de Madroka Anguilla, sin intermediarios."""
+    print("Extrayendo Anguilla Lottery desde su sitio oficial...")
+    try:
+        page.goto(
+            "https://anguillalottery.ai/",
+            wait_until="domcontentloaded",
+            timeout=45000,
+        )
+        filas = extraer_resultados_anguilla_html(page.content(), fecha_esperada)
+        print(f"  → {len(filas)} sorteos de Anguilla con fecha vigente")
+        return filas
+    except Exception as error:
+        print(f"  ❌ Anguilla Lottery oficial: {error}")
+        return []
+
+
+def extraer_resultados_king_html(html, fecha_esperada):
+    """Lee Pick 3/Pick 4 de los dos sorteos King desde la web del operador."""
+    soup = BeautifulSoup(html, "html.parser")
+    texto = soup.get_text(" ", strip=True)
+    meses = {
+        "enero": 1, "febrero": 2, "marzo": 3, "abril": 4,
+        "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+        "septiembre": 9, "setiembre": 9, "octubre": 10,
+        "noviembre": 11, "diciembre": 12,
+    }
+    seccion = re.search(r"SXM\s+Pick\s+3\s*&\s*Pick\s+4", texto, re.IGNORECASE)
+    if not seccion:
+        return []
+
+    contenido = texto[seccion.end():seccion.end() + 1400]
+    resultados = []
+    turnos = (
+        ("Medio día", "King Lottery Día"),
+        ("Noche", "King Lottery Noche"),
+    )
+    for etiqueta, nombre_sorteo in turnos:
+        turno_match = re.search(r"\b" + re.escape(etiqueta) + r"\b", contenido, re.IGNORECASE)
+        if not turno_match:
+            continue
+        bloque = contenido[turno_match.start():turno_match.start() + 420]
+        fecha_match = re.search(
+            r"\b(\d{1,2})\s+"
+            r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
+            r"septiembre|setiembre|octubre|noviembre|diciembre)\s+"
+            r"(\d{4})\b",
+            bloque,
+            re.IGNORECASE,
+        )
+        pick3_match = re.search(r"\b(\d{3})\s+Pick\s+3\b", bloque, re.IGNORECASE)
+        pick4_match = re.search(r"\b(\d{4})\s+Pick\s+4\b", bloque, re.IGNORECASE)
+        if not fecha_match or not pick3_match or not pick4_match:
+            continue
+        dia, mes, anio = fecha_match.groups()
+        fecha_local = f"{int(anio):04d}-{meses[mes.casefold()]:02d}-{int(dia):02d}"
+        # No aceptar históricos ni resultados atrasados como si fueran de hoy.
+        if fecha_local != fecha_esperada:
+            print(
+                f"  ⏭️ King Lottery {etiqueta}: web oficial publicó "
+                f"{fecha_local}; se esperaba {fecha_esperada}."
+            )
+            continue
+        resultados.append({
+            "sorteo_nombre": nombre_sorteo,
+            "fecha": fecha_local,
+            "fuente": "king_lottery_official",
+            "pick2": "",
+            "pick3": pick3_match.group(1),
+            "pick4": pick4_match.group(1),
+            "pick5": "",
+            "fijo": "",
+            "corrido_1": "",
+            "corrido_2": "",
+        })
+    return resultados
+
+
+def scrape_king_lottery_oficial(page, fecha_esperada):
+    """Consulta solo la web del operador King Lottery y exige fecha vigente."""
+    print("Extrayendo King Lottery desde su sitio oficial...")
+    try:
+        page.goto(
+            "https://www.kinglotterysxm.com/",
+            wait_until="domcontentloaded",
+            timeout=45000,
+        )
+        return extraer_resultados_king_html(page.content(), fecha_esperada)
+    except Exception as error:
+        print(f"  ❌ King Lottery oficial: {error}")
+        return []
+
+
+def scrape_georgia_oficial(page):
+    """Combina Cash 3 y Cash 4 desde galottery.com; no usa LotteryUSA."""
+    print("Extrayendo Georgia Lottery oficial (Cash 3 y Cash 4)...")
+    resultados = {}
+    juegos = (
+        ("pick3", "https://www.galottery.com/en-us/games/draw-games/cash-three.html", 3),
+        ("pick4", "https://www.galottery.com/en-us/games/draw-games/cash-four.html", 4),
+    )
+    nombres = {
+        "Midday": ("Georgia 12:29 PM", "Georgia 12:30 PM"),
+        "Evening": ("Georgia 6:59 PM", "Georgia 7 PM"),
+        "Night": ("Georgia 11:34 PM", "Georgia 11:40 PM"),
+    }
+    for campo, url, cantidad in juegos:
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            datos = extraer_resultados_georgia_html(page.content(), cantidad)
+            for etiqueta, (nombre_fuente, nombre_catalogo) in nombres.items():
+                fila = datos.get(etiqueta)
+                if not fila:
+                    continue
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre_catalogo)
+                if fila["fecha_local"] != fecha_local_esperada:
+                    print(
+                        f"  ⏭️ Georgia {etiqueta} ({campo}): página {fila['fecha_local']}, "
+                        f"se esperaba {fecha_local_esperada}."
+                    )
+                    continue
+                resultado = resultados.setdefault(
+                    nombre_fuente,
+                    {
+                        "sorteo_nombre": nombre_fuente,
+                        "fecha": fecha_cuba,
+                        "fuente": "georgia_lottery_official",
+                        "pick2": "",
+                        "pick3": "",
+                        "pick4": "",
+                        "pick5": "",
+                        "fijo": "",
+                        "corrido_1": "",
+                        "corrido_2": "",
+                    },
+                )
+                resultado[campo] = fila["numeros"]
+                print(f"  ✅ Georgia oficial {nombre_fuente} {campo.upper()}={fila['numeros']}")
+        except Exception as error:
+            print(f"  ❌ Georgia oficial {campo}: {error}")
+    return list(resultados.values())
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -365,11 +977,14 @@ def scrape_lotteryusa(page):
             for url in urls:
                 if exito_juego:
                     break
-                for intento in range(3):
+                # Dos intentos por URL con presupuesto acotado. La matriz actual tiene
+                # 22 URLs; los límites se prueban en tests para dejar margen
+                # al resto de fuentes dentro del timeout de Actions.
+                for intento in range(LOTTERYUSA_MAX_ATTEMPTS):
                     try:
-                        # ⬅️ CORREGIDO: Playwright en vez de requests
-                        page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                        page.wait_for_timeout(3000)  # pausa para JS
+                        # Playwright espera DOM listo; pausa breve para hidratar la tarjeta.
+                        page.goto(url, wait_until="domcontentloaded", timeout=LOTTERYUSA_NAVIGATION_TIMEOUT_MS)
+                        page.wait_for_timeout(LOTTERYUSA_CARD_WAIT_MS)
                         soup = BeautifulSoup(page.content(), 'html.parser')
                         tarjeta = _extraer_tarjeta_lotteryusa(soup)
                         if not tarjeta:
@@ -381,8 +996,8 @@ def scrape_lotteryusa(page):
                         # NO contra "hoy en ET". Permite capturar el sorteo nocturno
                         # de Georgia (11:34 PM) aunque el run caiga después de medianoche.
                         if fecha_tarjeta != fecha_esperada_local:
-                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/3.")
-                            time.sleep(2)
+                            print(f"  ⏳ [{nombre_db} - {juego}] Tarjeta muestra {fecha_tarjeta}; se esperaba {fecha_esperada_local}. Reintento {intento + 1}/{LOTTERYUSA_MAX_ATTEMPTS}.")
+                            time.sleep(LOTTERYUSA_RETRY_DELAY_SECONDS)
                             continue
 
                         numeros = _extraer_numeros_lotteryusa(tarjeta)
@@ -412,8 +1027,8 @@ def scrape_lotteryusa(page):
                         exito_total = True
                         break
                     except Exception as e:
-                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1} ({url}): {e}")
-                        time.sleep(2)
+                        print(f"  ❌ [{nombre_db} - {juego}] Error intento {intento+1}/{LOTTERYUSA_MAX_ATTEMPTS} ({url}): {e}")
+                        time.sleep(LOTTERYUSA_RETRY_DELAY_SECONDS)
 
         if exito_total:
             juegos_faltantes = [j for j in juegos if not resultado_sorteo.get(j)]
@@ -438,7 +1053,7 @@ def combinar_resultados(anterior, nuevo):
 
 def informar_cobertura(resultados):
     """Resumen de cobertura contra la matriz de sorteos, normalizando nombres."""
-    obtenidos = {normalizar_nombre(r.get("sorteo_nombre", "")).casefold() for r in resultados}
+    obtenidos = {canonicalizar_nombre_sorteo(r.get("sorteo_nombre", "")).casefold() for r in resultados}
     esperados = {normalizar_nombre(n).casefold() for n in SORTEOS_ESPERADOS}
     faltan = [n for n in SORTEOS_ESPERADOS if normalizar_nombre(n).casefold() not in obtenidos]
     print(f"\n=== AUDITORÍA MATRIZ ({len(SORTEOS_ESPERADOS)} sorteos configurados) ===")
@@ -463,6 +1078,46 @@ def informar_cobertura(resultados):
             print(f"  - {nombre}")
 
 
+
+def fusionar_historico(guardados, nuevos, dia_operativo):
+    """Preserva histórico y combina resultados del día sin borrar campos válidos."""
+    dic = {}
+    for registro in guardados:
+        if not isinstance(registro, dict):
+            continue
+        registro = dict(registro)
+        nombre = canonicalizar_nombre_sorteo(registro.get("sorteo_nombre"))
+        fecha = registro.get("fecha")
+        if not nombre or not fecha:
+            continue
+        registro["sorteo_nombre"] = nombre
+        clave = f"{nombre}|{fecha}"
+        if clave in dic:
+            dic[clave] = combinar_resultados(dic[clave], registro)
+        else:
+            dic[clave] = registro
+
+    for nuevo in nuevos:
+        if not isinstance(nuevo, dict):
+            continue
+        fecha = nuevo.get("fecha")
+        nombre = canonicalizar_nombre_sorteo(nuevo.get("sorteo_nombre"))
+        if fecha != dia_operativo:
+            print(f"⏭️ Fecha fuera del día operativo: {nombre} | {fecha}")
+            continue
+        if not nombre:
+            print("⏭️ Resultado nuevo sin nombre de sorteo; se omite.")
+            continue
+        nuevo = dict(nuevo)
+        nuevo["sorteo_nombre"] = nombre
+        clave = f"{nombre}|{fecha}"
+        if clave in dic:
+            dic[clave] = combinar_resultados(dic[clave], nuevo)
+        else:
+            dic[clave] = nuevo
+    return list(dic.values())
+
+
 def main():
     todos_nuevos = []
 
@@ -484,6 +1139,41 @@ def main():
     print(f"Fecha Este: {hoy_et}")
     print("===============================")
 
+    try:
+        florida = scrape_florida_oficial()
+        print(f"  → {len(florida)} sorteos de Florida Lottery oficial")
+        todos_nuevos.extend(florida)
+    except Exception as error:
+        print(f"Error en Florida Lottery oficial: {error}")
+
+    try:
+        texas = scrape_texas_oficial()
+        print(f"  → {len(texas)} sorteos de Texas Lottery oficial")
+        todos_nuevos.extend(texas)
+    except Exception as error:
+        print(f"Error en Texas Lottery oficial: {error}")
+
+    try:
+        new_jersey = scrape_nj_oficial()
+        print(f"  → {len(new_jersey)} sorteos de New Jersey Lottery oficial")
+        todos_nuevos.extend(new_jersey)
+    except Exception as error:
+        print(f"Error en New Jersey Lottery oficial: {error}")
+
+    try:
+        tennessee = scrape_tennessee_oficial()
+        print(f"  → {len(tennessee)} sorteos de Tennessee Lottery oficial")
+        todos_nuevos.extend(tennessee)
+    except Exception as error:
+        print(f"Error en Tennessee Lottery oficial: {error}")
+
+    try:
+        new_york = scrape_new_york_oficial()
+        print(f"  → {len(new_york)} sorteos de New York State Gaming Commission")
+        todos_nuevos.extend(new_york)
+    except Exception as error:
+        print(f"Error en New York oficial: {error}")
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -493,6 +1183,26 @@ def main():
         )
         page = context.new_page()
         page.set_default_timeout(60000)
+
+        try:
+            anguilla = scrape_anguilla_oficial(page, dia_operativo)
+            todos_nuevos.extend(anguilla)
+        except Exception as e:
+            print(f"Error Anguilla oficial: {e}")
+
+        try:
+            king = scrape_king_lottery_oficial(page, dia_operativo)
+            print(f"  → {len(king)} sorteos de King Lottery oficial")
+            todos_nuevos.extend(king)
+        except Exception as e:
+            print(f"Error King Lottery oficial: {e}")
+
+        try:
+            georgia = scrape_georgia_oficial(page)
+            print(f"  → {len(georgia)} sorteos de Georgia Lottery oficial")
+            todos_nuevos.extend(georgia)
+        except Exception as e:
+            print(f"Error Georgia oficial: {e}")
 
         try:
             res = scrape_principal(page)
@@ -526,6 +1236,11 @@ def main():
 
         browser.close()
 
+    # Convertir únicamente alias explícitos; los nombres ambiguos permanecen intactos.
+    for resultado in todos_nuevos:
+        if isinstance(resultado, dict) and resultado.get("sorteo_nombre"):
+            resultado["sorteo_nombre"] = canonicalizar_nombre_sorteo(resultado["sorteo_nombre"])
+
     informar_cobertura(todos_nuevos)
 
     # Si el scraper no obtuvo absolutamente nada, no reemplazar el JSON por vacío.
@@ -544,43 +1259,28 @@ def main():
             print(f"⚠️ No se pudo leer JSON previo: {e}")
             guardados = []
 
-    # Un único día operativo Cuba: desde 01:00 inclusive hasta 00:59
-    # del día calendario siguiente. No mezclar registros de días operativos.
-    fechas_validas = {dia_operativo}
-    dic = {}
-    for r in guardados:
-        if r.get("fecha") in fechas_validas and r.get("sorteo_nombre"):
-            clave = f"{r['sorteo_nombre']}|{r['fecha']}"
-            dic[clave] = r
+    # Conservar todo el histórico y aplicar fecha solo a resultados nuevos.
+    resultados_finales = fusionar_historico(guardados, todos_nuevos, dia_operativo)
 
-    for nuevo in todos_nuevos:
-        fecha = nuevo.get("fecha")
-        if fecha not in fechas_validas:
-            print(f"⏭️ Fecha demasiado antigua/futura: {nuevo.get('sorteo_nombre')} | {fecha}")
-            continue
-        clave = f"{nuevo['sorteo_nombre']}|{fecha}"
-        if clave in dic:
-            dic[clave] = combinar_resultados(dic[clave], nuevo)
-        else:
-            dic[clave] = nuevo
-
-    finales_filtrados = list(dic.values())
-    if not finales_filtrados:
-        print("⚠️ No hay resultados de la fecha actual para guardar. Se conserva JSON previo.")
+    if not resultados_finales:
+        print("⚠️ No hay resultados válidos para guardar. Se conserva JSON previo.")
         raise SystemExit(1)
 
     # Escritura atómica: evita dejar un JSON truncado si la ejecución falla.
     archivo_temporal = ARCHIVO_JSON + ".tmp"
     with open(archivo_temporal, "w", encoding="utf-8") as f:
-        json.dump(finales_filtrados, f, ensure_ascii=False, indent=2)
+        json.dump(resultados_finales, f, ensure_ascii=False, indent=2)
     os.replace(archivo_temporal, ARCHIVO_JSON)
 
-    print(f"✅ Guardados {len(finales_filtrados)} resultados del día operativo Cuba ({dia_operativo}; ventana 01:00–00:59).")
+    actuales = sum(1 for r in resultados_finales if r.get("fecha") == dia_operativo)
+    historicos = len(resultados_finales) - actuales
+    print(f"✅ Guardados {actuales} resultados del día operativo Cuba ({dia_operativo}; ventana 01:00–00:59).")
+    print(f"📚 Histórico conservado: {historicos} registros de días anteriores.")
     print("\n=== RESUMEN ===")
-    print(f"Total sorteos en JSON: {len(finales_filtrados)}")
+    print(f"Total registros en JSON: {len(resultados_finales)}")
     print(f"Fecha Cuba: {hoy_cuba}")
     print(f"Fecha ET: {hoy_et}")
-    informar_cobertura(finales_filtrados)
+    informar_cobertura([r for r in resultados_finales if r.get("fecha") == dia_operativo])
 
 if __name__ == "__main__":
     main()
