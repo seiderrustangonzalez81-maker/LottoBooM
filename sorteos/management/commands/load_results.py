@@ -98,6 +98,28 @@ def sorteo_corre_hoy(sorteo, dia_actual, temporada):
     valor = bloque.get(dia_actual)
     return bool(valor and str(valor).strip())
 
+
+def validar_numeros_oficiales(pick2, pick3, pick4, pick5):
+    """Rechaza resultados vacíos o con longitud/caracteres inválidos."""
+    campos = (
+        ("Pick2", pick2, 2),
+        ("Pick3", pick3, 3),
+        ("Pick4", pick4, 4),
+        ("Pick5", pick5, 5),
+    )
+    presentes = 0
+    for nombre, valor, longitud in campos:
+        valor = str(valor or "").strip()
+        if not valor:
+            continue
+        presentes += 1
+        if not valor.isdigit() or len(valor) != longitud:
+            return False, f"{nombre} inválido: se esperaba {longitud} dígitos."
+    if not presentes:
+        return False, "la fuente oficial todavía no publicó números ganadores."
+    return True, ""
+
+
 def calcular_derivados(pick2, pick3, pick4, fijo, c1, c2):
     """Replica la lógica del frontend crear_resultado.html"""
     pf = ""
@@ -192,7 +214,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Fecha operativa Cuba: {hoy_cuba}")
 
         creados = actualizados = errores = premios_ok = 0
-        sin_mapeo = sorteo_no_encontrado = 0
+        sin_mapeo = sorteo_no_encontrado = sin_numeros = 0
 
         for item in data:
             nombre_web = item.get("sorteo_nombre", "").strip()
@@ -242,10 +264,10 @@ class Command(BaseCommand):
             fijo_val = corrido1_val = corrido2_val = ''
 
             if fuente in FUENTES_OFICIALES_PICK:
-                pick2_val = item.get("pick2", "")
-                pick3_val = item.get("pick3", "")
-                pick4_val = item.get("pick4", "")
-                pick5_val = item.get("pick5", "")
+                pick2_val = str(item.get("pick2") or "").strip()
+                pick3_val = str(item.get("pick3") or "").strip()
+                pick4_val = str(item.get("pick4") or "").strip()
+                pick5_val = str(item.get("pick5") or "").strip()
 
                 if not pick3_val and item.get("numeros"):
                     raw_nums = [str(x).strip() for x in item.get("numeros")]
@@ -258,6 +280,16 @@ class Command(BaseCommand):
                     fijo_val = pick3_val[-2:].zfill(2)
                     corrido1_val = pick3_val[:2].zfill(2)
                     corrido2_val = (pick3_val[0] + pick3_val[2]).zfill(2)
+
+            numeros_validos, motivo_numeros = validar_numeros_oficiales(
+                pick2_val, pick3_val, pick4_val, pick5_val
+            )
+            if not numeros_validos:
+                sin_numeros += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⏭️ Resultado omitido para '{nombre_web}': {motivo_numeros}"
+                ))
+                continue
 
             derivados = calcular_derivados(pick2_val, pick3_val, pick4_val, fijo_val, corrido1_val, corrido2_val)
 
@@ -300,7 +332,8 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, "
             f"Premios OK={premios_ok}, Errores={errores}, "
-            f"Sin mapeo={sin_mapeo}, Sorteo no encontrado={sorteo_no_encontrado}"
+            f"Sin mapeo={sin_mapeo}, Sorteo no encontrado={sorteo_no_encontrado}, "
+            f"Sin números válidos={sin_numeros}"
         ))
 
 if __name__ == "__main__":
