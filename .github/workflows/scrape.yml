@@ -86,6 +86,8 @@ jobs:
       - name: Run targeted prize safety tests
         env:
           DJANGO_SETTINGS_MODULE: LottoBooM.settings
+          SECRET_KEY: ci-only-not-for-production
+          DEBUG: 'True'
         run: |
           python manage.py test resultados.tests.PrizeReversalSafetyTests --verbosity=2
 
