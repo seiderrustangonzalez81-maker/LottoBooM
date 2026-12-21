@@ -1038,19 +1038,6 @@ def calcular_saldos_cliente(cliente, gestor=None):
 
 
 def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos=False, _return_detalle=False, request_id=None, tipo_mov='recarga', extra_data=None):
-    # INYECCIÓN_AUTO_CLIENTE: Asignar rol de cliente al recibir su primera recarga
-    try:
-        from roles.models import Rol
-        # Verificamos si el cliente no tiene NINGÚN rol activo
-        if not Rol.objects.filter(usuario=cliente, activo=True).exists():
-            rol_obj, created = Rol.objects.get_or_create(usuario=cliente, tipo='cliente')
-            if not created and not rol_obj.activo:
-                rol_obj.activo = True
-                rol_obj.save()
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).error(f"Error asignando rol automático de cliente: {e}")
-    
     """
     Aplica un ingreso (recarga/premio) al cliente:
     1. Si hay Postpago con saldo < 0 para (gestor, forma_pago), paga la deuda.
@@ -1072,6 +1059,20 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
     extra_data = dict(extra_data or {})
 
     with transaction.atomic():
+        # INYECCIÓN_AUTO_CLIENTE: mantener la asignación del rol dentro de la
+        # misma transacción que el ingreso. Si falla el asiento del premio o
+        # cualquier efecto financiero posterior, el rol tampoco queda aplicado.
+        try:
+            from roles.models import Rol
+            if not Rol.objects.filter(usuario=cliente, activo=True).exists():
+                rol_obj, created = Rol.objects.get_or_create(usuario=cliente, tipo='cliente')
+                if not created and not rol_obj.activo:
+                    rol_obj.activo = True
+                    rol_obj.save(update_fields=['activo'])
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"Error asignando rol automático de cliente: {e}")
+
         fondo_pre = Fondo.objects.filter(
             usuario=cliente, forma_pago=forma_pago, activo=True
         ).first()
