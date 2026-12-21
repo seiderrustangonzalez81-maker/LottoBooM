@@ -74,6 +74,10 @@ FUENTES_OFICIALES_TRADICIONAL = (
     "haiti_bolet_official",
 )
 
+FUENTES_OFICIALES_MIXTAS = (
+    "king_lottery_official",
+)
+
 FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL
 
 TZ_CUBA = ZoneInfo('America/Havana')
@@ -302,6 +306,21 @@ class Command(BaseCommand):
                 numeros_validos, motivo_numeros = validar_numeros_oficiales(
                     pick2_val, pick3_val, pick4_val, pick5_val
                 )
+                if fuente in FUENTES_OFICIALES_MIXTAS:
+                    fijo_val = str(item.get("fijo") or "").strip()
+                    corrido1_val = str(item.get("corrido_1") or "").strip()
+                    corrido2_val = str(item.get("corrido_2") or "").strip()
+                    tradicionales_validos, motivo_tradicional = (
+                        validar_numeros_tradicionales(
+                            fijo_val, corrido1_val, corrido2_val
+                        )
+                    )
+                    if not pick3_val or len(pick3_val) != 3:
+                        numeros_validos = False
+                        motivo_numeros = "Pick 3 oficial inválido para fuente mixta."
+                    elif not tradicionales_validos:
+                        numeros_validos = False
+                        motivo_numeros = motivo_tradicional
             else:
                 fijo_val = str(item.get("fijo") or "").strip()
                 corrido1_val = str(item.get("corrido_1") or "").strip()
