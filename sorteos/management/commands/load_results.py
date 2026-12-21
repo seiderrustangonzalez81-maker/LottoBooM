@@ -20,7 +20,6 @@ MAPEO_NOMBRES = {
     "Anguilla 4PM": "Anguila 4 PM", "Anguilla 5PM": "Anguila 5 PM",
     "Anguilla 6PM": "Anguila 6 PM", "Anguilla 7PM": "Anguila 7 PM",
     "Anguilla 8PM": "Anguila 8 PM", "Anguilla 9PM": "Anguila 9 PM",
-    "Anguilla 10PM": "Anguila 10 PM",
     "Haiti Bolet 9:30 AM": "Haití 1", "Haiti Bolet 10:30 AM": "Haití 2",
     "Haiti Bolet 11:30 AM": "Haití 3", "Haiti Bolet 5:30 PM": "Haití 4",
     "Haiti Bolet 6:30 PM": "Haití 5", "Haiti Bolet 7:30 PM": "Haití 6",
@@ -72,7 +71,6 @@ FUENTES_OFICIALES_PICK = (
 )
 
 FUENTES_OFICIALES_TRADICIONAL = (
-    "anguilla_lottery_official",
     "haiti_bolet_official",
 )
 
