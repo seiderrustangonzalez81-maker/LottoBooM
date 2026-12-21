@@ -86,3 +86,12 @@ class PrizeReversalSafetyTests(SimpleTestCase):
         sorteo = SimpleNamespace(nombre="Florida 9:45 PM")
         premio = SimpleNamespace(id=988, cobrado=False)
         self.validar_reversion([premio], sorteo, date(2026, 12, 20))
+
+    def test_bloquea_reprocesamiento_si_existe_movimiento_aunque_no_figure_cobrado(self):
+        sorteo = SimpleNamespace(nombre="Florida 9:45 PM")
+        premio = SimpleNamespace(id=989, cobrado=False)
+        with patch("roles.models.MovimientoFondo.objects.filter") as movimientos:
+            movimientos.return_value.exists.return_value = True
+            with self.assertRaisesRegex(ValueError, "movimientos contables asociados"):
+                self.validar_reversion([premio], sorteo, date(2026, 12, 20))
+        movimientos.assert_called_once_with(datos_transferencia__premio_id=989)
