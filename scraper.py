@@ -60,7 +60,7 @@ SORTEOS_ESPERADOS = [
     "Anguila 4 PM", "Anguila 5 PM", "Haití 4", "Suerte 6 PM",
     "Anguila 6 PM", "Haití 5", "Anguila 7 PM", "Primera 7 PM",
     "Georgia 7 PM", "Texas 7 PM", "Tennessee 7:20 PM",
-    "King Lottery 7:30 PM", "Haití 6", "Loteka 7:50 PM", "Tok 3",
+    "King Lottery 7:30 PM", "Haití 6", "Loteka 7:55 PM", "Tok 3",
     "Anguila 8 PM", "Nacional", "Leidsa 8:55 PM", "Pega 3+",
     "Anguila 9 PM", "Florida 9:45 PM", "New York 10:30 PM",
     "New Jersey 10:50 PM", "Texas 11 PM", "Georgia 11:40 PM",
