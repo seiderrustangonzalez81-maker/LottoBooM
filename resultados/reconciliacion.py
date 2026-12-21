@@ -7,6 +7,9 @@ el resultado ya salió, esta función verifica si ganó y crea el Premio.
 from decimal import Decimal
 import logging
 
+from django.db import transaction
+from django.utils import timezone
+
 logger = logging.getLogger(__name__)
 
 
