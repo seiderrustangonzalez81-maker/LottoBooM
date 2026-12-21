@@ -856,7 +856,7 @@ def extraer_resultados_lotedom_api(payload, fecha_esperada):
     return [{
         "sorteo_nombre": "Lotedom",
         "fecha": fecha_esperada,
-        "fuente": "lotedom_official",
+        "fuente": "lotedom_provisional",
         "pick2": "",
         "pick3": "",
         "pick4": "",
