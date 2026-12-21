@@ -1496,20 +1496,30 @@ def resolver_sorteo_movimiento(mov):
 
 
 def verificar_recarga_duplicada(emisor, receptor, forma_pago, monto, segundos=60):
-    """FIX_ANTI_DUP_60S (2026-10-18): Retorna True si ya existe una recarga igual en los ultimos N segundos."""
+    """Bloquea recargas idénticas recientes, incluso si todo el importe se aplicó a deuda."""
     from django.utils import timezone
     from datetime import timedelta
-    from roles.models import MovimientoFondo
+    from roles.models import MovimientoFondo, SolicitudRecarga
     if not emisor or not receptor or not forma_pago:
         return False
     limite = timezone.now() - timedelta(seconds=segundos)
-    return MovimientoFondo.objects.filter(
+    movimiento_existente = MovimientoFondo.objects.filter(
         emisor=emisor,
         receptor=receptor,
         forma_pago=forma_pago,
         monto=monto,
         tipo='recarga',
-        creado_en__gte=limite
+        creado_en__gte=limite,
+    ).exists()
+    if movimiento_existente:
+        return True
+    return SolicitudRecarga.objects.filter(
+        gestor=emisor,
+        cliente=receptor,
+        forma_pago=forma_pago,
+        estado='pagada',
+        monto_abonado=monto,
+        creado_en__gte=limite,
     ).exists()
 
 
