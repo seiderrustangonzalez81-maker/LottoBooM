@@ -24,7 +24,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: scrape-loterias-main
+  group: scrape-loterias-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
