@@ -744,6 +744,93 @@ def extraer_resultados_georgia_html(html, cantidad):
     return resultados
 
 
+def extraer_resultados_anguilla_html(html, fecha_esperada):
+    """Lee la Quiniela horaria de Madroka Anguilla desde su web oficial."""
+    soup = BeautifulSoup(html, "html.parser")
+    texto = soup.get_text(" ", strip=True)
+    patron_draw = re.compile(
+        r"Draw\s+(\d{1,2}:\d{2}\s*(?:AM|PM))\.?\s*(\d{2}/\d{2}/\d{4})",
+        re.IGNORECASE,
+    )
+    cabeceras = list(patron_draw.finditer(texto))
+    if not cabeceras:
+        return []
+
+    # La portada muestra primero Quiniela y después Anguilla Pale.
+    # Aislar el primer bloque evita leer por error sus cuatro posiciones.
+    inicio = cabeceras[0].start()
+    fin = cabeceras[1].start() if len(cabeceras) > 1 else len(texto)
+    bloque = texto[inicio:fin]
+    filas = []
+
+    def agregar(hora_raw, fecha_raw, numeros):
+        try:
+            fecha = datetime.strptime(fecha_raw, "%d/%m/%Y").date().isoformat()
+            hora = datetime.strptime(
+                hora_raw.upper().replace(" ", ""), "%I:%M%p"
+            )
+        except ValueError:
+            return
+        if fecha != fecha_esperada:
+            return
+        hora_num = int(hora.strftime("%I"))
+        periodo = hora.strftime("%p")
+        nombre = f"Anguila {hora_num} {periodo}"
+        filas.append({
+            "sorteo_nombre": nombre,
+            "fecha": fecha,
+            "fuente": "anguilla_lottery_official",
+            "pick2": "",
+            "pick3": "",
+            "pick4": "",
+            "pick5": "",
+            "fijo": numeros[0],
+            "corrido_1": numeros[1],
+            "corrido_2": numeros[2],
+        })
+
+    principal = re.search(
+        r"Draw\s+(\d{1,2}:\d{2}\s*(?:AM|PM))\.?\s*"
+        r"(\d{2}/\d{2}/\d{4})\s+FIRST\s+(\d{2})\s+"
+        r"SECOND\s+(\d{2})\s+THIRD\s+(\d{2})",
+        bloque,
+        re.IGNORECASE,
+    )
+    if principal:
+        agregar(principal.group(1), principal.group(2), principal.group(3, 4, 5))
+
+    patron_fila = re.compile(
+        r"\b(\d{1,2}:\d{2}\s*(?:AM|PM))\s+"
+        r"(\d{2}/\d{2}/\d{4})\s+"
+        r"(\d{2})\s+(\d{2})\s+(\d{2})\b",
+        re.IGNORECASE,
+    )
+    for fila in patron_fila.finditer(bloque):
+        agregar(fila.group(1), fila.group(2), fila.group(3, 4, 5))
+
+    unicos = {}
+    for fila in filas:
+        unicos[fila["sorteo_nombre"]] = fila
+    return list(unicos.values())
+
+
+def scrape_anguilla_oficial(page, fecha_esperada):
+    """Consulta la Quiniela horaria de Madroka Anguilla, sin intermediarios."""
+    print("Extrayendo Anguilla Lottery desde su sitio oficial...")
+    try:
+        page.goto(
+            "https://anguillalottery.ai/",
+            wait_until="domcontentloaded",
+            timeout=45000,
+        )
+        filas = extraer_resultados_anguilla_html(page.content(), fecha_esperada)
+        print(f"  → {len(filas)} sorteos de Anguilla con fecha vigente")
+        return filas
+    except Exception as error:
+        print(f"  ❌ Anguilla Lottery oficial: {error}")
+        return []
+
+
 def extraer_resultados_king_html(html, fecha_esperada):
     """Lee Pick 3/Pick 4 de los dos sorteos King desde la web del operador."""
     soup = BeautifulSoup(html, "html.parser")
@@ -1096,6 +1183,12 @@ def main():
         )
         page = context.new_page()
         page.set_default_timeout(60000)
+
+        try:
+            anguilla = scrape_anguilla_oficial(page, dia_operativo)
+            todos_nuevos.extend(anguilla)
+        except Exception as e:
+            print(f"Error Anguilla oficial: {e}")
 
         try:
             king = scrape_king_lottery_oficial(page, dia_operativo)
