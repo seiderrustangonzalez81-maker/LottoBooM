@@ -700,6 +700,14 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
                                 datos_transferencia__premio_id=premio.id
                             ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id')
                         )
+                        total_distribuido = (
+                            monto_al_fondo + descuento_postpago + descuento_prestamo
+                        )
+                        if total_distribuido != premio.monto_premio:
+                            raise RuntimeError(
+                                f"Distribución incompleta del premio #{premio.id}: "
+                                f"bruto={premio.monto_premio}, distribuido={total_distribuido}."
+                            )
                         if not movimientos_premio:
                             raise RuntimeError(
                                 f"El premio #{premio.id} no generó movimientos contables; "
