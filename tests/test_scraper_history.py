@@ -15,6 +15,7 @@ from scraper import (
     extraer_resultados_nj_html,
     extraer_resultados_tennessee_html,
     extraer_resultados_ny_json,
+    extraer_resultados_king_html,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -73,6 +74,45 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["fecha"], "2026-12-20")
 
+
+    def test_king_official_parser_extracts_midday_and_night_pick3_pick4(self):
+        html = """
+        <main>
+          <h2>SXM Pick 3 &amp; Pick 4</h2>
+          <section>
+            <h3>Medio día</h3>
+            <p>Anterior</p>
+            <p>318 Pick 3</p><p>5943 Pick 4</p>
+            <p>jueves 17 diciembre 2026</p>
+          </section>
+          <h2>SXM Pick 3 &amp; Pick 4</h2>
+          <section>
+            <h3>Noche</h3>
+            <p>Reciente</p>
+            <p>257 Pick 3</p><p>3954 Pick 4</p>
+            <p>jueves 17 diciembre 2026</p>
+          </section>
+        </main>
+        """
+        rows = extraer_resultados_king_html(html, "2026-12-17")
+        self.assertEqual(
+            [(row["sorteo_nombre"], row["pick3"], row["pick4"]) for row in rows],
+            [
+                ("King Lottery Día", "318", "5943"),
+                ("King Lottery Noche", "257", "3954"),
+            ],
+        )
+
+    def test_king_official_parser_rejects_stale_results(self):
+        html = """
+        <main>
+          <h2>SXM Pick 3 &amp; Pick 4</h2>
+          <section><h3>Medio día</h3>
+          <p>Anterior</p><p>318 Pick 3</p><p>5943 Pick 4</p>
+          <p>jueves 17 diciembre 2026</p></section>
+        </main>
+        """
+        self.assertEqual(extraer_resultados_king_html(html, "2026-12-20"), [])
 
     def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
         self.assertNotIn("Florida 1:30 PM", URLS_MULTI)
