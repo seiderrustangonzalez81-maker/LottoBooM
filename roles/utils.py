@@ -1072,29 +1072,43 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
 
         # El fondo general es el vínculo financiero cliente-gestor-forma de pago.
         # No mezclarlo con fondos específicos de un sorteo.
-        fondos_qs = Fondo.objects.select_for_update().filter(
-            usuario=cliente,
-            forma_pago=forma_pago,
-            sorteo__isnull=True,
+        fondos = list(
+            Fondo.objects.select_for_update().filter(
+                usuario=cliente,
+                forma_pago=forma_pago,
+                sorteo__isnull=True,
+            ).order_by('id')
         )
-        if gestor:
-            fondos_qs = fondos_qs.filter(asignado_por=gestor)
-        else:
-            fondos_qs = fondos_qs.filter(asignado_por__isnull=True)
-        fondos = list(fondos_qs.order_by('id'))
-        if len(fondos) > 1:
+        asignados = [
+            fondo_existente for fondo_existente in fondos
+            if fondo_existente.asignado_por_id == getattr(gestor, 'id', None)
+            and gestor is not None
+        ]
+        sin_asignar = [
+            fondo_existente for fondo_existente in fondos
+            if fondo_existente.asignado_por_id is None
+        ]
+        if len(asignados) > 1 or len(sin_asignar) > 1 or (asignados and sin_asignar):
             raise RuntimeError(
-                "Hay varios fondos generales para este cliente y forma de pago; "
-                "se requiere conciliación antes de acreditar."
+                "Hay fondos generales duplicados o sin conciliar para este cliente, "
+                "gestor y forma de pago; se requiere conciliación antes de acreditar."
             )
-        fondo = fondos[0] if fondos else Fondo.objects.create(
-            usuario=cliente,
-            forma_pago=forma_pago,
-            sorteo=None,
-            monto=Decimal('0.00'),
-            activo=True,
-            asignado_por=gestor,
-        )
+        if asignados:
+            fondo = asignados[0]
+        elif sin_asignar:
+            fondo = sin_asignar[0]
+            if gestor:
+                fondo.asignado_por = gestor
+                fondo.save(update_fields=['asignado_por', 'actualizado_en'])
+        else:
+            fondo = Fondo.objects.create(
+                usuario=cliente,
+                forma_pago=forma_pago,
+                sorteo=None,
+                monto=Decimal('0.00'),
+                activo=True,
+                asignado_por=gestor,
+            )
         saldo_antes_fondo = fondo.monto
         if not fondo.activo:
             fondo.activo = True
