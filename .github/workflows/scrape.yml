@@ -9,6 +9,11 @@ on:
     branches: [main]
     paths:
       - 'scraper.py'
+      - 'cargar_sorteos.py'
+      - 'config_sorteos_formas.json'
+      - 'sorteos/scripts/cargar_matriz_sorteos.py'
+      - 'sorteos_formas.csv'
+      - 'ver_cuadre_unico.py'
       - 'tests/**'
       - 'sorteos/management/commands/load_results.py'
       - 'sorteos/migrations/**'
@@ -51,7 +56,7 @@ jobs:
           python -m unittest discover -s tests -v
           python -m unittest scripts/test_result_aliases.py -v
 
-      - name: Probe Georgia official results API (read-only)
+      - name: Probe Georgia official result pages (read-only)
         continue-on-error: true
         run: python scripts/probe_georgia_official_api.py
 
