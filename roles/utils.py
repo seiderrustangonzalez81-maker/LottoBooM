@@ -1064,7 +1064,7 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
         cliente = User.objects.select_for_update().get(pk=cliente.pk)
 
         # Si no se puede crear/activar el rol Cliente, no se acredita el ingreso.
-        if not Rol.objects.filter(usuario=cliente, activo=True).exists():
+        if not Rol.objects.filter(usuario=cliente, tipo='cliente', activo=True).exists():
             rol_obj, created = Rol.objects.get_or_create(usuario=cliente, tipo='cliente')
             if not created and not rol_obj.activo:
                 rol_obj.activo = True
@@ -1179,7 +1179,7 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                     _crear_notificacion(
                         usuario=p_obj.prestamista,
                         tipo='prestamo',
-                        mensaje=f"💰 Recibiste \${pago} del préstamo a {cliente.username} (cobro automático).",
+                        mensaje="💰 Recibiste $" + str(pago) + f" del préstamo a {cliente.username} (cobro automático).",
                         datos={'prestamo_id': p_obj.id, 'monto': float(pago), 'url_detalle': '/roles/mis-prestamos/'},
                         prioridad='media', categoria='financiera',
                     )
