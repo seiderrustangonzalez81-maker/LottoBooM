@@ -83,6 +83,7 @@ def _procesar_premios_worker(resultado_id, usuario_id=None):
         from roles.models import MovimientoFondo
 
         premios_creados = 0
+        errores_premios = 0
         for jugada_calculada, monto, mult in ganadoras:
             try:
                 with transaction.atomic():
@@ -180,12 +181,16 @@ def _procesar_premios_worker(resultado_id, usuario_id=None):
                 except Exception as e:
                     logger.warning(f'crear_notificacion jugada={j.id}: {e}')
             except Exception as e:
+                errores_premios += 1
                 logger.error(f'crear/acreditar premio jugada={jugada_calculada.id}: {e}', exc_info=True)
 
-        resultado.procesamiento_estado = 'completado'
+        resultado.procesamiento_estado = 'error' if errores_premios else 'completado'
         resultado.procesamiento_fin = timezone.now()
         resultado.premios_generados = premios_creados
-        resultado.procesamiento_msg = f'{premios_creados} premios generados de {len(jugadas)} jugadas'
+        resultado.procesamiento_msg = (
+            f'{premios_creados} premios generados de {len(jugadas)} jugadas; '
+            f'{errores_premios} acreditaciones fallidas'
+        )
         resultado.save(update_fields=['procesamiento_estado', 'procesamiento_fin', 'premios_generados', 'procesamiento_msg'])
 
         logger.info(f'[premios] resultado={resultado_id} completado: {premios_creados} premios')
