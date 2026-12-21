@@ -1103,25 +1103,18 @@ def rechazar_recarga(request, movimiento_id):
 def solicitudes_pendientes(request):
     user = request.user
     es_superadmin = user.is_superuser or user.roles.filter(tipo='superadmin', activo=True).exists()
-    es_banco = user.roles.filter(tipo='banco', activo=True).exists()
-    es_comercial = user.roles.filter(tipo='comercial', activo=True).exists()
+    es_gestor = user.roles.filter(tipo__in=['banco', 'comercial'], activo=True).exists()
 
+    base = MovimientoFondo.objects.filter(
+        estado='pendiente',
+        tipo='recarga',
+    )
     if es_superadmin:
-        solicitudes = MovimientoFondo.objects.filter(estado='pendiente')
-    elif es_banco:
-        subordinados = Subordinacion.objects.filter(jefe=user, activo=True).values_list('subordinado_id', flat=True)
-        clientes = Fondo.objects.filter(asignado_por=user, activo=True).values_list('usuario_id', flat=True)
-        usuarios_ids = list(subordinados) + list(clientes) + [user.id]
-        solicitudes = MovimientoFondo.objects.filter(
-            receptor__id__in=usuarios_ids, estado='pendiente'
-        )
-    elif es_comercial:
-        clientes = Fondo.objects.filter(asignado_por=user, activo=True).values_list('usuario_id', flat=True)
-        solicitudes = MovimientoFondo.objects.filter(
-            receptor__id__in=clientes, estado='pendiente'
-        )
+        solicitudes = base
+    elif es_gestor:
+        solicitudes = base.filter(emisor=user)
     else:
-        solicitudes = MovimientoFondo.objects.filter(receptor=user, estado='pendiente')
+        solicitudes = base.filter(receptor=user)
 
     solicitudes = (
         solicitudes
