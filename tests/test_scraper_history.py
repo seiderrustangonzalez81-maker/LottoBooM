@@ -211,41 +211,50 @@ class ScraperHistoryTests(unittest.TestCase):
         """
         self.assertEqual(extraer_resultados_anguilla_html(html, "2026-12-20"), [])
 
-    def test_king_official_parser_extracts_midday_and_night_pick3_pick4(self):
+    def test_king_official_parser_combines_quiniela_positions_and_pick3(self):
         html = """
         <main>
+          <h2>Quiniela SXM</h2>
+          <h3>Medio día</h3>
+          <p>18 1.ER PREMIO 59 2.º PREMIO 43 3.ER PREMIO</p>
+          <p>jueves 17 diciembre 2026</p>
+          <h3>Noche</h3>
+          <p>57 1.ER PREMIO 39 2.º PREMIO 54 3.ER PREMIO</p>
+          <p>jueves 17 diciembre 2026</p>
           <h2>SXM Pick 3 &amp; Pick 4</h2>
-          <section>
-            <h3>Medio día</h3>
-            <p>Anterior</p>
-            <p>318 Pick 3</p><p>5943 Pick 4</p>
-            <p>jueves 17 diciembre 2026</p>
-          </section>
-          <h2>SXM Pick 3 &amp; Pick 4</h2>
-          <section>
-            <h3>Noche</h3>
-            <p>Reciente</p>
-            <p>257 Pick 3</p><p>3954 Pick 4</p>
-            <p>jueves 17 diciembre 2026</p>
-          </section>
+          <h3>Medio día</h3>
+          <p>318 PICK 3 5943 PICK 4</p>
+          <p>jueves 17 diciembre 2026</p>
+          <h3>Noche</h3>
+          <p>257 PICK 3 3954 PICK 4</p>
+          <p>jueves 17 diciembre 2026</p>
         </main>
         """
         rows = extraer_resultados_king_html(html, "2026-12-17")
         self.assertEqual(
-            [(row["sorteo_nombre"], row["pick3"], row["pick4"]) for row in rows],
             [
-                ("King Lottery Día", "318", "5943"),
-                ("King Lottery Noche", "257", "3954"),
+                (row["sorteo_nombre"], row["pick3"], row["fijo"],
+                 row["corrido_1"], row["corrido_2"])
+                for row in rows
+            ],
+            [
+                ("King Lottery Día", "318", "18", "59", "43"),
+                ("King Lottery Noche", "257", "57", "39", "54"),
             ],
         )
+        self.assertTrue(all(not row["pick4"] for row in rows))
 
     def test_king_official_parser_rejects_stale_results(self):
         html = """
         <main>
+          <h2>Quiniela SXM</h2>
+          <h3>Medio día</h3>
+          <p>18 1.ER PREMIO 59 2.º PREMIO 43 3.ER PREMIO</p>
+          <p>jueves 17 diciembre 2026</p>
           <h2>SXM Pick 3 &amp; Pick 4</h2>
-          <section><h3>Medio día</h3>
-          <p>Anterior</p><p>318 Pick 3</p><p>5943 Pick 4</p>
-          <p>jueves 17 diciembre 2026</p></section>
+          <h3>Medio día</h3>
+          <p>318 PICK 3 5943 PICK 4</p>
+          <p>jueves 17 diciembre 2026</p>
         </main>
         """
         self.assertEqual(extraer_resultados_king_html(html, "2026-12-20"), [])
