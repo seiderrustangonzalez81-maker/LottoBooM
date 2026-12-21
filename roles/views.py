@@ -2832,16 +2832,18 @@ def responder_solicitud(request, tipo, solicitud_id, accion=None):
                     messages.error(request, "Monto inválido.")
                     return redirect(request.path)
 
-                success, msg = solicitud.pagar(monto)
-
-                if success:
-                    from .utils import verificar_postpago_al_recibir_recarga
-                    descontado = verificar_postpago_al_recibir_recarga(
-                        solicitud.cliente, monto, solicitud.id,
-                        gestor=solicitud.gestor
+                try:
+                    success, msg = solicitud.pagar(monto)
+                except Exception:
+                    logger.exception(
+                        "Error aplicando solicitud de recarga id=%s gestor_id=%s",
+                        solicitud.id,
+                        request.user.id,
                     )
-                    if descontado > 0:
-                        messages.info(request, f"💰 Se descontaron ${descontado:.2f} de postpagos pendientes del cliente.")
+                    success, msg = False, (
+                        "No se pudo completar la recarga. La operación se revirtió "
+                        "y no se acreditó saldo."
+                    )
 
             elif tipo == 'cobro':
                 success, msg = solicitud.pagar()
