@@ -37,10 +37,9 @@ class ResultadoPermissionsTests(TestCase):
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import patch
-from django.test import SimpleTestCase
 
 
-class PrizeReversalSafetyTests(SimpleTestCase):
+class PrizeReversalSafetyTests(TestCase):
     def setUp(self):
         from resultados.views import _resultado_tiene_cambios, _validar_reversion_premios_segura
         self.resultado_tiene_cambios = _resultado_tiene_cambios
