@@ -62,7 +62,6 @@ MAPEO_NOMBRES = {
 
 # Lista cerrada de fuentes oficiales autorizadas para escribir resultados y calcular premios.
 FUENTES_OFICIALES_PICK = (
-    "anguilla_lottery_official",
     "king_lottery_official",
     "georgia_lottery_official",
     "florida_lottery_official",
@@ -71,6 +70,12 @@ FUENTES_OFICIALES_PICK = (
     "tennessee_lottery_official",
     "ny_state_gaming_commission",
 )
+
+FUENTES_OFICIALES_TRADICIONAL = (
+    "anguilla_lottery_official",
+)
+
+FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL
 
 TZ_CUBA = ZoneInfo('America/Havana')
 TZ_ESTE = ZoneInfo('America/New_York')
@@ -121,6 +126,16 @@ def validar_numeros_oficiales(pick2, pick3, pick4, pick5):
             return False, f"{nombre} inválido: se esperaba {longitud} dígitos."
     if not presentes:
         return False, "la fuente oficial todavía no publicó números ganadores."
+    return True, ""
+
+
+def validar_numeros_tradicionales(fijo, corrido1, corrido2):
+    """Exige las tres posiciones de dos dígitos para fuentes tradicionales."""
+    campos = (("Fijo", fijo), ("Corrido 1", corrido1), ("Corrido 2", corrido2))
+    for nombre, valor in campos:
+        valor = str(valor or "").strip()
+        if not valor.isdigit() or len(valor) != 2:
+            return False, f"{nombre} inválido: se esperaban dos dígitos."
     return True, ""
 
 
@@ -249,7 +264,7 @@ class Command(BaseCommand):
                 continue
 
             fuente = item.get("fuente", "")
-            if fuente not in FUENTES_OFICIALES_PICK:
+            if fuente not in FUENTES_OFICIALES:
                 self.stdout.write(self.style.WARNING(
                     f"⏭️ Resultado omitido: fuente no autorizada '{fuente}' para '{nombre_web}'."
                 ))
@@ -285,9 +300,16 @@ class Command(BaseCommand):
                     corrido1_val = pick3_val[:2].zfill(2)
                     corrido2_val = (pick3_val[0] + pick3_val[2]).zfill(2)
 
-            numeros_validos, motivo_numeros = validar_numeros_oficiales(
-                pick2_val, pick3_val, pick4_val, pick5_val
-            )
+                numeros_validos, motivo_numeros = validar_numeros_oficiales(
+                    pick2_val, pick3_val, pick4_val, pick5_val
+                )
+            else:
+                fijo_val = str(item.get("fijo") or "").strip()
+                corrido1_val = str(item.get("corrido_1") or "").strip()
+                corrido2_val = str(item.get("corrido_2") or "").strip()
+                numeros_validos, motivo_numeros = validar_numeros_tradicionales(
+                    fijo_val, corrido1_val, corrido2_val
+                )
             if not numeros_validos:
                 sin_numeros += 1
                 self.stdout.write(self.style.WARNING(
