@@ -73,6 +73,8 @@ FUENTES_OFICIALES_PICK = (
 
 FUENTES_OFICIALES_TRADICIONAL = (
     "anguilla_lottery_official",
+    "haiti_bolet_official",
+    "lotedom_official",
 )
 
 FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL
