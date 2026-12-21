@@ -145,7 +145,7 @@ class ResultAliasTests(unittest.TestCase):
 class ImporterSourceRoutingTests(unittest.TestCase):
 
     def test_all_new_official_sources_are_in_the_pick_importer_allowlist(self):
-        sources = set(load_constant("FUENTES_RESULTADOS_PICK"))
+        sources = set(load_constant("FUENTES_OFICIALES_PICK"))
         self.assertTrue({
             "florida_lottery_official",
             "texas_lottery_official",
@@ -157,17 +157,17 @@ class ImporterSourceRoutingTests(unittest.TestCase):
     def test_unknown_sources_cannot_fall_through_to_enloteria_parser(self):
         source = IMPORTER.read_text(encoding="utf-8")
         self.assertIn(
-            'if fuente not in FUENTES_RESULTADOS_PICK and fuente != "enloteria":',
+            'if fuente not in FUENTES_OFICIALES_PICK:',
             source,
         )
         self.assertIn('elif fuente == "enloteria":', source)
 
-    def test_enloteria_fixed_values_are_preserved_only_for_lotteryusa_fallback(self):
+    def test_nonofficial_sources_cannot_write_results(self):
+        sources = set(load_constant("FUENTES_OFICIALES_PICK"))
+        self.assertNotIn("enloteria", sources)
+        self.assertNotIn("lotteryusa", sources)
         source = IMPORTER.read_text(encoding="utf-8")
-        self.assertIn(
-            'if fuente == "lotteryusa" and nombre_db in sorteos_con_enloteria:',
-            source,
-        )
+        self.assertNotIn('elif fuente == "enloteria":', source)
 
 
 if __name__ == "__main__":
