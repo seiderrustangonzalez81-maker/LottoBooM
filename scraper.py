@@ -1334,12 +1334,6 @@ def main():
             print(f"Error Haiti Bolet oficial: {e}")
 
         try:
-            anguilla = scrape_anguilla_oficial(page, dia_operativo)
-            todos_nuevos.extend(anguilla)
-        except Exception as e:
-            print(f"Error Anguilla oficial: {e}")
-
-        try:
             king = scrape_king_lottery_oficial(page, dia_operativo)
             print(f"  → {len(king)} sorteos de King Lottery oficial")
             todos_nuevos.extend(king)
