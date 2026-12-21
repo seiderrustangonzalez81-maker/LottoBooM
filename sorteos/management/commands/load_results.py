@@ -62,6 +62,7 @@ MAPEO_NOMBRES = {
 
 # Lista cerrada de fuentes oficiales autorizadas para escribir resultados y calcular premios.
 FUENTES_OFICIALES_PICK = (
+    "anguilla_lottery_official",
     "king_lottery_official",
     "georgia_lottery_official",
     "florida_lottery_official",
