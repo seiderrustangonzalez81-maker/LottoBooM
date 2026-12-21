@@ -975,7 +975,7 @@ def scrape_anguilla_oficial(page, fecha_esperada):
 
 
 def extraer_resultados_king_html(html, fecha_esperada):
-    """Lee Pick 3/Pick 4 de los dos sorteos King desde la web del operador."""
+    """Combina Quiniela SXM y Pick 3 del sitio oficial en un sorteo por turno."""
     soup = BeautifulSoup(html, "html.parser")
     texto = soup.get_text(" ", strip=True)
     meses = {
@@ -984,22 +984,36 @@ def extraer_resultados_king_html(html, fecha_esperada):
         "septiembre": 9, "setiembre": 9, "octubre": 10,
         "noviembre": 11, "diciembre": 12,
     }
-    seccion = re.search(r"SXM\s+Pick\s+3\s*&\s*Pick\s+4", texto, re.IGNORECASE)
-    if not seccion:
+
+    quiniela_heading = re.search(
+        r"Quiniela\s+SXM\s+Medio\s+d[ií]a", texto, re.IGNORECASE
+    )
+    pick_heading = re.search(
+        r"SXM\s+Pick\s+3\s*&\s*Pick\s+4\s+Medio\s+d[ií]a",
+        texto,
+        re.IGNORECASE,
+    )
+    if not quiniela_heading or not pick_heading or pick_heading.start() <= quiniela_heading.start():
         return []
 
-    contenido = texto[seccion.end():seccion.end() + 1400]
-    resultados = []
-    turnos = (
-        ("Medio día", "King Lottery Día"),
-        ("Noche", "King Lottery Noche"),
-    )
-    for etiqueta, nombre_sorteo in turnos:
-        turno_match = re.search(r"\b" + re.escape(etiqueta) + r"\b", contenido, re.IGNORECASE)
-        if not turno_match:
-            continue
-        bloque = contenido[turno_match.start():turno_match.start() + 420]
-        fecha_match = re.search(
+    quiniela_section = texto[quiniela_heading.start():pick_heading.start()]
+    pick_tail = texto[pick_heading.start():]
+    next_section = re.search(r"\bLoto\s+Pool\s+SXM\b", pick_tail, re.IGNORECASE)
+    pick_section = pick_tail[:next_section.start()] if next_section else pick_tail[:1800]
+
+    def turno_block(section, etiqueta):
+        match = re.search(r"\b" + re.escape(etiqueta) + r"\b", section, re.IGNORECASE)
+        if not match:
+            return ""
+        tail = section[match.start():]
+        if etiqueta.casefold() == "medio día":
+            siguiente = re.search(r"\bNoche\b", tail[match.end() - match.start():], re.IGNORECASE)
+            if siguiente:
+                tail = tail[:match.end() - match.start() + siguiente.start()]
+        return tail[:650]
+
+    def fecha_bloque(bloque):
+        match = re.search(
             r"\b(\d{1,2})\s+"
             r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
             r"septiembre|setiembre|octubre|noviembre|diciembre)\s+"
@@ -1007,30 +1021,41 @@ def extraer_resultados_king_html(html, fecha_esperada):
             bloque,
             re.IGNORECASE,
         )
-        pick3_match = re.search(r"\b(\d{3})\s+Pick\s+3\b", bloque, re.IGNORECASE)
-        pick4_match = re.search(r"\b(\d{4})\s+Pick\s+4\b", bloque, re.IGNORECASE)
-        if not fecha_match or not pick3_match or not pick4_match:
+        if not match:
+            return None
+        dia, mes, anio = match.groups()
+        return f"{int(anio):04d}-{meses[mes.casefold()]:02d}-{int(dia):02d}"
+
+    resultados = []
+    for etiqueta, nombre_sorteo in (
+        ("Medio día", "King Lottery Día"),
+        ("Noche", "King Lottery Noche"),
+    ):
+        quiniela = turno_block(quiniela_section, etiqueta)
+        pick = turno_block(pick_section, etiqueta)
+        fecha_quiniela = fecha_bloque(quiniela)
+        fecha_pick = fecha_bloque(pick)
+        if fecha_quiniela != fecha_esperada or fecha_pick != fecha_esperada:
             continue
-        dia, mes, anio = fecha_match.groups()
-        fecha_local = f"{int(anio):04d}-{meses[mes.casefold()]:02d}-{int(dia):02d}"
-        # No aceptar históricos ni resultados atrasados como si fueran de hoy.
-        if fecha_local != fecha_esperada:
-            print(
-                f"  ⏭️ King Lottery {etiqueta}: web oficial publicó "
-                f"{fecha_local}; se esperaba {fecha_esperada}."
-            )
+
+        primero = re.search(r"\b(\d{2})\s+1\.ER\s+PREMIO\b", quiniela, re.IGNORECASE)
+        segundo = re.search(r"\b(\d{2})\s+2\.º\s+PREMIO\b", quiniela, re.IGNORECASE)
+        tercero = re.search(r"\b(\d{2})\s+3\.ER\s+PREMIO\b", quiniela, re.IGNORECASE)
+        pick3_match = re.search(r"\b(\d{3})\s+PICK\s+3\b", pick, re.IGNORECASE)
+        if not all((primero, segundo, tercero, pick3_match)):
             continue
+
         resultados.append({
             "sorteo_nombre": nombre_sorteo,
-            "fecha": fecha_local,
+            "fecha": fecha_esperada,
             "fuente": "king_lottery_official",
             "pick2": "",
             "pick3": pick3_match.group(1),
-            "pick4": pick4_match.group(1),
+            "pick4": "",
             "pick5": "",
-            "fijo": "",
-            "corrido_1": "",
-            "corrido_2": "",
+            "fijo": primero.group(1),
+            "corrido_1": segundo.group(1),
+            "corrido_2": tercero.group(1),
         })
     return resultados
 
