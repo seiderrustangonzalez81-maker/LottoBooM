@@ -25,7 +25,7 @@ MAPEO_NOMBRES = {
     "Haiti Bolet 11:30 AM": "Haití 3", "Haiti Bolet 5:30 PM": "Haití 4",
     "Haiti Bolet 6:30 PM": "Haití 5", "Haiti Bolet 7:30 PM": "Haití 6",
     "Nacional Gana Más": "Nacional Gana Más", "Nacional Noche": "Nacional Noche",
-    "Leidsa": "Leidsa 8:55 PM", "Loteka Tarde": "Loteka 1:30 PM", "Loteka": "Loteka 7:55 PM",
+    "Leidsa": "Leidsa 8:55 PM", "Loteka Tarde": "Loteka 1:30 PM", "Loteka": "Loteka 7:55 PM", "Loteka 7:50 PM": "Loteka 7:55 PM",
     "La Primera": "Primera", "La Primera Noche": "La Primera Noche",
     "La Suerte": "Suerte 12:30 PM", "La Suerte 6PM": "Suerte 6 PM",
     "LoteDom": "Lotedom", "LoteDom Noche": "Lotedom Noche",
