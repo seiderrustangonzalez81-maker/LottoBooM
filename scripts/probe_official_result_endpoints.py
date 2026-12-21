@@ -1,5 +1,5 @@
 import asyncio
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, parse_qs, urlsplit
 
 from playwright.async_api import async_playwright
 
@@ -18,7 +18,14 @@ KEYWORDS = ("api", "result", "draw", "lottery", "sorteo", "quiniela", "json", "g
 def safe_url(raw):
     parsed = urlsplit(raw)
     keys = sorted({key for key, _ in parse_qsl(parsed.query, keep_blank_values=True)})
-    query = ("?keys=" + ",".join(keys)) if keys else ""
+    params = parse_qs(parsed.query)
+    safe_parts = []
+    for key in keys:
+        if key == "r_tipo" and params.get(key):
+            safe_parts.append(f"r_tipo={params[key][0]}")
+        else:
+            safe_parts.append(key)
+    query = ("?keys=" + ",".join(safe_parts)) if safe_parts else ""
     return f"{parsed.scheme}://{parsed.netloc}{parsed.path}{query}"
 
 
@@ -41,14 +48,45 @@ async def inspect_site(browser, name, url):
                 seen.add(key)
                 print(f"REQUEST {request.method} {request.resource_type} {key[1]}")
 
-    def record_response(response):
+    pending_responses = []
+
+    def sanitize_payload(value):
+        sensitive = ("token", "email", "phone", "password", "secret", "cookie", "session", "authorization", "user")
+        if isinstance(value, dict):
+            return {
+                key: sanitize_payload(item)
+                for key, item in value.items()
+                if not any(word in str(key).lower() for word in sensitive)
+            }
+        if isinstance(value, list):
+            return [sanitize_payload(item) for item in value[:3]]
+        return value
+
+    async def record_response(response):
         candidate = response.url.lower()
+        content_type = response.headers.get("content-type", "").split(";")[0]
         if response.request.resource_type in ("xhr", "fetch") or any(word in candidate for word in KEYWORDS):
-            content_type = response.headers.get("content-type", "").split(";")[0]
             print(f"RESPONSE {response.status} {content_type} {safe_url(response.url)}")
+        host = urlsplit(response.url).netloc.lower()
+        official_api = (
+            host == "api-prod.haitibolet.net"
+            or host == "lotedom.com" and "/api/" in urlsplit(response.url).path
+            or host == "www.leidsa.com" and "/api/" in urlsplit(response.url).path
+        )
+        if official_api and "json" in content_type:
+            try:
+                payload = await response.json()
+                safe_payload = sanitize_payload(payload)
+                print("OFFICIAL_JSON " + safe_url(response.url))
+                print("JSON_SAMPLE " + json.dumps(safe_payload, ensure_ascii=False)[:2800])
+            except Exception as error:
+                print(f"JSON_READ_ERROR {safe_url(response.url)} {type(error).__name__}")
+
+    def schedule_response(response):
+        pending_responses.append(asyncio.create_task(record_response(response)))
 
     page.on("request", record_request)
-    page.on("response", record_response)
+    page.on("response", schedule_response)
     try:
         response = await page.goto(url, wait_until="domcontentloaded", timeout=45000)
         print(f"PAGE_STATUS {response.status if response else 'none'}")
@@ -58,6 +96,8 @@ async def inspect_site(browser, name, url):
             pass
         body = (await page.locator("body").inner_text(timeout=10000)).strip()
         print("BODY " + " ".join(body.split())[:700])
+        if pending_responses:
+            await asyncio.gather(*pending_responses, return_exceptions=True)
     except Exception as error:
         print(f"PAGE_ERROR {type(error).__name__}: {error}")
     finally:
