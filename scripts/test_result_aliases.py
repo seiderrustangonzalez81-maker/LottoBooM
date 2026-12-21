@@ -200,6 +200,12 @@ class ImporterSourceRoutingTests(unittest.TestCase):
             "ny_state_gaming_commission",
         }.issubset(sources))
 
+    def test_king_lottery_is_a_mixed_official_source(self):
+        mixed = set(load_constant("FUENTES_OFICIALES_MIXTAS"))
+        pick = set(load_constant("FUENTES_OFICIALES_PICK"))
+        self.assertEqual(mixed, {"king_lottery_official"})
+        self.assertTrue(mixed.issubset(pick))
+
     def test_official_traditional_sources_use_their_own_allowlist(self):
         traditional = set(load_constant("FUENTES_OFICIALES_TRADICIONAL"))
         source = IMPORTER.read_text(encoding="utf-8")
