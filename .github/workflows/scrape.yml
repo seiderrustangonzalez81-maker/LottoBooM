@@ -42,6 +42,10 @@ jobs:
         continue-on-error: true
         run: python scripts/probe_georgia_official_api.py
 
+      - name: Discover official result endpoints (read-only)
+        continue-on-error: true
+        run: python scripts/probe_official_result_endpoints.py
+
   scrape:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
