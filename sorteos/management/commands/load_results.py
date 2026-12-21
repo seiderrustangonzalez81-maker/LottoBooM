@@ -323,13 +323,13 @@ class Command(BaseCommand):
                     creados += 1
                 premios_ok += 1
 
-                if fuente == "lotteryusa":
+                if fuente in FUENTES_RESULTADOS_PICK:
                     self.stdout.write(self.style.SUCCESS(
-                        f"✅ {nombre_db} [{fecha}] (usa) -> P3={pick3_val or '-'} P2={pick2_val or '-'} P4={pick4_val or '-'} P5={pick5_val or '-'} F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
+                        f"✅ {nombre_db} [{fecha}] ({fuente}) -> P3={pick3_val or '-'} P2={pick2_val or '-'} P4={pick4_val or '-'} P5={pick5_val or '-'} F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
                     ))
                 else:
                     self.stdout.write(self.style.SUCCESS(
-                        f"✅ {nombre_db} [{fecha}] (enlo) -> F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
+                        f"✅ {nombre_db} [{fecha}] (enloteria) -> F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
                     ))
 
             except Exception as e:
