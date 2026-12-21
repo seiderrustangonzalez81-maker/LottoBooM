@@ -719,6 +719,78 @@ def scrape_new_york_oficial():
     return list(resultados.values())
 
 
+
+def extraer_resultados_georgia_html(html, cantidad):
+    """Extrae Midday/Evening/Night desde la página oficial Cash 3 o Cash 4."""
+    soup = BeautifulSoup(html, "html.parser")
+    texto = soup.get_text(" ", strip=True)
+    patron = re.compile(
+        rf"\\b(Midday|Evening|Night)\\s*"
+        rf"\\((\\d{{1,2}}/\\d{{1,2}}/\\d{{4}})\\)\\s*"
+        rf"((?:\\d\\s+){{{cantidad - 1}}}\\d)\\b"
+    )
+    resultados = {}
+    for etiqueta, fecha_raw, numeros_raw in patron.findall(texto):
+        try:
+            fecha_local = datetime.strptime(fecha_raw, "%m/%d/%Y").strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+        numeros = "".join(re.findall(r"\\d", numeros_raw))
+        if len(numeros) == cantidad:
+            resultados[etiqueta] = {"fecha_local": fecha_local, "numeros": numeros}
+    return resultados
+
+
+def scrape_georgia_oficial(page):
+    """Combina Cash 3 y Cash 4 desde galottery.com; no usa LotteryUSA."""
+    print("Extrayendo Georgia Lottery oficial (Cash 3 y Cash 4)...")
+    resultados = {}
+    juegos = (
+        ("pick3", "https://www.galottery.com/en-us/games/draw-games/cash-three.html", 3),
+        ("pick4", "https://www.galottery.com/en-us/games/draw-games/cash-four.html", 4),
+    )
+    nombres = {
+        "Midday": ("Georgia 12:29 PM", "Georgia 12:30 PM"),
+        "Evening": ("Georgia 6:59 PM", "Georgia 7 PM"),
+        "Night": ("Georgia 11:34 PM", "Georgia 11:40 PM"),
+    }
+    for campo, url, cantidad in juegos:
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            datos = extraer_resultados_georgia_html(page.content(), cantidad)
+            for etiqueta, (nombre_fuente, nombre_catalogo) in nombres.items():
+                fila = datos.get(etiqueta)
+                if not fila:
+                    continue
+                fecha_local_esperada, fecha_cuba = calcular_fechas_esperadas_usa(nombre_catalogo)
+                if fila["fecha_local"] != fecha_local_esperada:
+                    print(
+                        f"  ⏭️ Georgia {etiqueta} ({campo}): página {fila['fecha_local']}, "
+                        f"se esperaba {fecha_local_esperada}."
+                    )
+                    continue
+                resultado = resultados.setdefault(
+                    nombre_fuente,
+                    {
+                        "sorteo_nombre": nombre_fuente,
+                        "fecha": fecha_cuba,
+                        "fuente": "georgia_lottery_official",
+                        "pick2": "",
+                        "pick3": "",
+                        "pick4": "",
+                        "pick5": "",
+                        "fijo": "",
+                        "corrido_1": "",
+                        "corrido_2": "",
+                    },
+                )
+                resultado[campo] = fila["numeros"]
+                print(f"  ✅ Georgia oficial {nombre_fuente} {campo.upper()}={fila['numeros']}")
+        except Exception as error:
+            print(f"  ❌ Georgia oficial {campo}: {error}")
+    return list(resultados.values())
+
+
 def scrape_lotteryusa(page):
     print("Extrayendo USA (lotteryusa.com) con Playwright...")
     resultados = []
@@ -945,6 +1017,13 @@ def main():
         )
         page = context.new_page()
         page.set_default_timeout(60000)
+
+        try:
+            georgia = scrape_georgia_oficial(page)
+            print(f"  → {len(georgia)} sorteos de Georgia Lottery oficial")
+            todos_nuevos.extend(georgia)
+        except Exception as e:
+            print(f"Error Georgia oficial: {e}")
 
         try:
             res = scrape_principal(page)
