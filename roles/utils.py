@@ -1063,7 +1063,10 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
     from roles.models import Postpago, Fondo, MovimientoFondo
 
     monto = Decimal(str(monto))
+    monto_bruto = monto
     if monto <= 0:
+        if _return_detalle:
+            return Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), []
         return Decimal('0.00'), Decimal('0.00')
 
     extra_data = dict(extra_data or {})
@@ -1222,7 +1225,7 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                 Fondo.objects.filter(pk=fondo.pk).update(asignado_por=gestor)
                 fondo.asignado_por = gestor
             try:
-                _datos = {'gestor': gestor.username, 'monto_bruto': float(al_fondo + pagado), 'postpago_descontado': float(pagado)}
+                _datos = {'gestor': gestor.username, 'monto_bruto': float(monto_bruto), 'postpago_descontado': float(pagado)}
                 if extra_data:
                     _datos.update(extra_data)
                 
