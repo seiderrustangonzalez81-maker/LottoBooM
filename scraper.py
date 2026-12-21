@@ -761,7 +761,7 @@ def extraer_resultados_king_html(html, fecha_esperada):
     )
     for etiqueta, nombre_sorteo in turnos:
         patron = re.compile(
-            r"SXM\\s+Pick\\s+3\\s*&\\s*Pick\\s+4\\s+"
+            r"SXM\s+Pick\s+3\s*&\s*Pick\s+4\s+"
             + re.escape(etiqueta),
             re.IGNORECASE,
         )
@@ -770,15 +770,15 @@ def extraer_resultados_king_html(html, fecha_esperada):
             continue
         bloque = texto[heading.start():heading.start() + 500]
         fecha_match = re.search(
-            r"\\b(\\d{1,2})\\s+"
+            r"\b(\d{1,2})\s+"
             r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
-            r"septiembre|setiembre|octubre|noviembre|diciembre)\\s+"
-            r"(\\d{4})\\b",
+            r"septiembre|setiembre|octubre|noviembre|diciembre)\s+"
+            r"(\d{4})\b",
             bloque,
             re.IGNORECASE,
         )
-        pick3_match = re.search(r"\\b(\\d{3})\\s+Pick\\s+3\\b", bloque, re.IGNORECASE)
-        pick4_match = re.search(r"\\b(\\d{4})\\s+Pick\\s+4\\b", bloque, re.IGNORECASE)
+        pick3_match = re.search(r"\b(\d{3})\s+Pick\s+3\b", bloque, re.IGNORECASE)
+        pick4_match = re.search(r"\b(\d{4})\s+Pick\s+4\b", bloque, re.IGNORECASE)
         if not fecha_match or not pick3_match or not pick4_match:
             continue
         dia, mes, anio = fecha_match.groups()
