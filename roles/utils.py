@@ -1139,7 +1139,6 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                         forma_pago=forma_pago,
                         monto=pago,
                         _skip_prestamos=True,
-                        tipo_mov='pago_prestamo',
                         extra_data={**extra_data, 'prestamo_id': p_obj.id, 'origen_movimiento': 'pago_prestamo'},
                     )
                 except Exception as e:
