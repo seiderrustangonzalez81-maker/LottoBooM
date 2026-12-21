@@ -208,6 +208,10 @@ class PrizeMovementMetadataTests(TestCase):
                 forma_pago=self.forma_pago,
             ).exists()
         )
+        # El rol automático tampoco debe sobrevivir a un ingreso revertido.
+        self.assertFalse(
+            Rol.objects.filter(usuario=self.usuario, tipo="cliente").exists()
+        )
 
 
     def test_prize_allocation_tracks_postpago_and_loan_splits(self):
