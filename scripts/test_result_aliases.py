@@ -98,8 +98,6 @@ class ResultAliasTests(unittest.TestCase):
     def test_high_confidence_source_aliases_target_the_expected_draw(self):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         expected = {
-            "Anguilla 8AM": "Anguila 8 AM",
-            "Anguilla 10PM": "Anguila 10 PM",
             "King Lottery Día": "King Lottery 12:30 PM",
             "King Lottery Noche": "King Lottery 7:30 PM",
             "Loteka 7:50 PM": "Loteka 7:55 PM",
@@ -142,7 +140,7 @@ class ResultAliasTests(unittest.TestCase):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         catalog = load_catalog_names()
         sources = [
-            "Anguilla 8AM", "Anguilla 10PM", "King Lottery Día", "King Lottery Noche", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
+            "King Lottery Día", "King Lottery Noche", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
             "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM", "Haiti Bolet 6:30 PM",
             "Haiti Bolet 7:30 PM", "El Quemaito Mayor", "El Quinielón Día",
             "La Primera", "La Suerte", "Real", "Texas 10:12 PM", "Texas 11 AM",
@@ -205,7 +203,7 @@ class ImporterSourceRoutingTests(unittest.TestCase):
     def test_official_traditional_sources_use_their_own_allowlist(self):
         traditional = set(load_constant("FUENTES_OFICIALES_TRADICIONAL"))
         source = IMPORTER.read_text(encoding="utf-8")
-        self.assertEqual(traditional, {"anguilla_lottery_official", "haiti_bolet_official"})
+        self.assertEqual(traditional, {"haiti_bolet_official"})
         self.assertNotIn("anguilla_lottery_official", set(load_constant("FUENTES_OFICIALES_PICK")))
         self.assertIn(
             "FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL",
