@@ -928,41 +928,108 @@ def solicitar_retiro(request):
 @login_required
 def confirmar_recarga(request, movimiento_id):
     user = request.user
-    es_autorizado = user.is_superuser or user.roles.filter(
-        tipo__in=['superadmin', 'banco', 'comercial'], activo=True
+    es_superadmin = user.is_superuser or user.roles.filter(
+        tipo='superadmin', activo=True
+    ).exists()
+    es_autorizado = es_superadmin or user.roles.filter(
+        tipo__in=['banco', 'comercial'], activo=True
     ).exists()
     if not es_autorizado:
         messages.error(request, "No tienes permisos para confirmar recargas.")
         return redirect('usuarios:perfil_cliente')
 
-    movimiento = get_object_or_404(MovimientoFondo, id=movimiento_id, estado='pendiente')
+    filtro = {'id': movimiento_id, 'estado': 'pendiente', 'tipo': 'recarga'}
+    if not es_superadmin:
+        filtro['emisor'] = user
+    movimiento = get_object_or_404(MovimientoFondo, **filtro)
 
     if request.method == 'POST':
         try:
             with transaction.atomic():
+                movimiento = (
+                    MovimientoFondo.objects.select_for_update()
+                    .select_related('emisor', 'receptor', 'forma_pago')
+                    .get(pk=movimiento_id)
+                )
+                if movimiento.estado != 'pendiente' or movimiento.tipo != 'recarga':
+                    raise ValueError("La recarga ya fue procesada o no es una recarga pendiente.")
+                if not es_superadmin and movimiento.emisor_id != user.id:
+                    raise PermissionError("La recarga no pertenece a tu cuenta gestora.")
+                if not movimiento.forma_pago_id or not movimiento.forma_pago.activo:
+                    raise ValueError("La forma de pago está inactiva o no es válida.")
+
+                gestor_acreditacion = movimiento.emisor or user
+                cliente = User.objects.select_for_update().get(
+                    pk=movimiento.receptor_id,
+                    is_active=True,
+                )
+                from roles.utils import _aplicar_ingreso_a_fondo
+                al_fondo, postpago, descuento_prestamo, pagos_prestamos = (
+                    _aplicar_ingreso_a_fondo(
+                        cliente=cliente,
+                        gestor=gestor_acreditacion,
+                        forma_pago=movimiento.forma_pago,
+                        monto=movimiento.monto,
+                        request_id=movimiento.id,
+                        extra_data={
+                            'movimiento_origen_id': movimiento.id,
+                            'origen_movimiento': 'confirmar_recarga_legacy',
+                        },
+                        _return_detalle=True,
+                    )
+                )
+                total_distribuido = al_fondo + postpago + descuento_prestamo
+                if total_distribuido != movimiento.monto:
+                    raise RuntimeError("La distribución de la recarga no coincide con el importe recibido.")
+
+                metadata = dict(movimiento.datos_transferencia or {})
+                metadata['acreditacion'] = {
+                    'monto_bruto': float(movimiento.monto),
+                    'monto_al_fondo': float(al_fondo),
+                    'postpago_descontado': float(postpago),
+                    'prestamos_descontados': float(descuento_prestamo),
+                    'pagos_prestamos': pagos_prestamos,
+                    'total_distribuido': float(total_distribuido),
+                }
+                movimiento.datos_transferencia = metadata
                 movimiento.estado = 'confirmado'
                 movimiento.confirmado_en = timezone.now()
-                movimiento.save(update_fields=['estado', 'confirmado_en'])
+                movimiento.save(update_fields=[
+                    'datos_transferencia', 'estado', 'confirmado_en'
+                ])
 
-                # FASE1_POSTPAGO_V1: ingreso → primero paga postpago, resto al fondo
-                from roles.utils import _aplicar_ingreso_a_fondo
-                _aplicar_ingreso_a_fondo(
-                    cliente=movimiento.receptor,
-                    gestor=user,
-                    forma_pago=movimiento.forma_pago,
-                    monto=movimiento.monto,
-                )
+                try:
+                    crear_notificacion(
+                        usuario=cliente,
+                        tipo='info',
+                        mensaje="Tu recarga por $" + str(movimiento.monto) + " fue confirmada por " + user.username + ".",
+                        datos={
+                            'movimiento_id': movimiento.id,
+                            'monto': float(movimiento.monto),
+                            'monto_al_fondo': float(al_fondo),
+                            'postpago_descontado': float(postpago),
+                            'prestamos_descontados': float(descuento_prestamo),
+                        },
+                    )
+                except Exception:
+                    logger.exception("No se pudo notificar la confirmación de recarga id=%s", movimiento.id)
+        except PermissionError as error:
+            messages.error(request, str(error))
+            return redirect('usuarios:solicitudes_pendientes')
+        except Exception:
+            logger.exception(
+                "Error al confirmar recarga movimiento_id=%s gestor_id=%s",
+                movimiento_id,
+                user.id,
+            )
+            messages.error(
+                request,
+                "No se pudo confirmar la recarga. La operación se revirtió y no se acreditó saldo.",
+            )
+            return redirect('usuarios:solicitudes_pendientes')
 
-                crear_notificacion(
-                    usuario=movimiento.receptor, tipo='info',
-                    mensaje=f"✅ Recarga de ${movimiento.monto} confirmada por {user.username}.",
-                    datos={'movimiento_id': movimiento.id, 'monto': float(movimiento.monto)},
-                )
-                messages.success(request, f"✅ Recarga de ${movimiento.monto} confirmada.")
-                return redirect('usuarios:solicitudes_pendientes')
-        except Exception as e:
-            logger.exception("Error al confirmar recarga")
-            messages.error(request, f"❌ Error al confirmar recarga: {str(e)}")
+        messages.success(request, "Recarga confirmada y acreditada correctamente.")
+        return redirect('usuarios:solicitudes_pendientes')
 
     return render(request, 'usuarios/confirmar_recarga.html', {'movimiento': movimiento})
 
@@ -970,29 +1037,57 @@ def confirmar_recarga(request, movimiento_id):
 @login_required
 def rechazar_recarga(request, movimiento_id):
     user = request.user
-    es_autorizado = user.is_superuser or user.roles.filter(
-        tipo__in=['superadmin', 'banco', 'comercial'], activo=True
+    es_superadmin = user.is_superuser or user.roles.filter(
+        tipo='superadmin', activo=True
+    ).exists()
+    es_autorizado = es_superadmin or user.roles.filter(
+        tipo__in=['banco', 'comercial'], activo=True
     ).exists()
     if not es_autorizado:
         messages.error(request, "No tienes permisos para rechazar recargas.")
         return redirect('usuarios:perfil_cliente')
 
-    movimiento = get_object_or_404(MovimientoFondo, id=movimiento_id, estado='pendiente')
+    filtro = {'id': movimiento_id, 'estado': 'pendiente', 'tipo': 'recarga'}
+    if not es_superadmin:
+        filtro['emisor'] = user
+    movimiento = get_object_or_404(MovimientoFondo, **filtro)
 
     if request.method == 'POST':
-        motivo = request.POST.get('motivo', 'Sin especificar')
-        metadata = movimiento.datos_transferencia or {}
-        metadata['motivo_rechazo'] = motivo
-        movimiento.datos_transferencia = metadata
-        movimiento.estado = 'rechazado'
-        movimiento.save(update_fields=['datos_transferencia', 'estado'])
+        motivo = (request.POST.get('motivo') or 'Sin especificar').strip()[:200]
+        try:
+            with transaction.atomic():
+                movimiento = MovimientoFondo.objects.select_for_update().get(pk=movimiento_id)
+                if movimiento.estado != 'pendiente' or movimiento.tipo != 'recarga':
+                    raise ValueError("La recarga ya fue procesada o no está pendiente.")
+                if not es_superadmin and movimiento.emisor_id != user.id:
+                    raise PermissionError("La recarga no pertenece a tu cuenta gestora.")
+                metadata = dict(movimiento.datos_transferencia or {})
+                metadata['motivo_rechazo'] = motivo
+                movimiento.datos_transferencia = metadata
+                movimiento.estado = 'rechazado'
+                movimiento.save(update_fields=['datos_transferencia', 'estado'])
+                try:
+                    crear_notificacion(
+                        usuario=movimiento.receptor,
+                        tipo='info',
+                        mensaje="Tu recarga por $" + str(movimiento.monto) + " fue rechazada. Motivo: " + motivo,
+                        datos={'movimiento_id': movimiento.id, 'monto': float(movimiento.monto)},
+                    )
+                except Exception:
+                    logger.exception("No se pudo notificar el rechazo de recarga id=%s", movimiento.id)
+        except PermissionError as error:
+            messages.error(request, str(error))
+            return redirect('usuarios:solicitudes_pendientes')
+        except Exception:
+            logger.exception(
+                "Error al rechazar recarga movimiento_id=%s gestor_id=%s",
+                movimiento_id,
+                user.id,
+            )
+            messages.error(request, "No se pudo rechazar la recarga.")
+            return redirect('usuarios:solicitudes_pendientes')
 
-        crear_notificacion(
-            usuario=movimiento.receptor, tipo='info',
-            mensaje=f"❌ Tu recarga de ${movimiento.monto} fue rechazada. Motivo: {motivo}",
-            datos={'movimiento_id': movimiento.id, 'monto': float(movimiento.monto)},
-        )
-        messages.success(request, f"✅ Recarga de ${movimiento.monto} rechazada.")
+        messages.success(request, "Recarga rechazada.")
         return redirect('usuarios:solicitudes_pendientes')
 
     return render(request, 'usuarios/rechazar_recarga.html', {'movimiento': movimiento})
