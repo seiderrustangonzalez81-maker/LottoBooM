@@ -21,37 +21,61 @@ MAPEO_NOMBRES = {
     "Anguilla 6PM": "Anguila 6 PM", "Anguilla 7PM": "Anguila 7 PM",
     "Anguilla 8PM": "Anguila 8 PM", "Anguilla 9PM": "Anguila 9 PM",
     "Anguilla 10PM": "Anguila 10 PM",
-    "Haiti Bolet 9:30 AM": "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM": "Haiti Bolet 10:30 AM",
-    "Haiti Bolet 11:30 AM": "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM": "Haiti Bolet 5:30 PM",
-    "Haiti Bolet 6:30 PM": "Haiti Bolet 6:30 PM", "Haiti Bolet 7:30 PM": "Haiti Bolet 7:30 PM",
+    "Haiti Bolet 9:30 AM": "Haití 1", "Haiti Bolet 10:30 AM": "Haití 2",
+    "Haiti Bolet 11:30 AM": "Haití 3", "Haiti Bolet 5:30 PM": "Haití 4",
+    "Haiti Bolet 6:30 PM": "Haití 5", "Haiti Bolet 7:30 PM": "Haití 6",
     "Nacional Gana Más": "Nacional Gana Más", "Nacional Noche": "Nacional Noche",
-    "Leidsa": "Leidsa 8:55 PM", "Loteka Tarde": "Loteka 1:30 PM", "Loteka": "Loteka 7:55 PM",
-    "La Primera": "La Primera", "La Primera Noche": "La Primera Noche",
-    "La Suerte": "La Suerte", "La Suerte 6PM": "La Suerte 6PM",
+    "Leidsa": "Leidsa 8:55 PM", "Loteka Tarde": "Loteka 1:30 PM", "Loteka": "Loteka 7:55 PM", "Loteka 7:50 PM": "Loteka 7:55 PM",
+    "La Primera": "Primera", "La Primera Noche": "La Primera Noche",
+    "La Suerte": "Suerte 12:30 PM", "La Suerte 6PM": "Suerte 6 PM",
     "LoteDom": "Lotedom", "LoteDom Noche": "Lotedom Noche",
     "King Lottery Día": "King Lottery 12:30 PM", "King Lottery Noche": "King Lottery 7:30 PM",
-    "El Quemaito Mayor": "El Quemaito Mayor", "El Quemaito Mayor Noche": "El Quemaito Mayor Noche",
-    "El Quinielón Día": "El Quinielón Día", "El Quinielón Noche": "El Quinielón Noche",
-    "Real": "Real", "Real Noche": "Real Noche",
+    "El Quemaito Mayor": "Quemaito", "El Quemaito Mayor Noche": "El Quemaito Mayor Noche",
+    "El Quinielón Día": "Quinielón", "El Quinielón Noche": "El Quinielón Noche",
+    "Real": "Real 12:50 PM", "Real Noche": "Real Noche",
 
-    # USA - LotteryUSA (Fuente Oficial)
-    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 AM",
-    "Florida 1:35 PM": "Florida 1:35 PM", "Florida 9:45 PM": "Florida 9:50 PM",
+    # USA - aliases de origen y destinos canónicos; la fuente se valida por proveedor
+    "Texas 1:20 PM": "Texas 1:20 PM", "Texas 10:12 PM": "Texas 11 PM", "Texas 11 AM": "Texas 11 AM",
+    "Texas 7 PM": "Texas 7 PM", "Texas 11 PM": "Texas 11 PM",
+    "Florida 1:30 PM": "Florida 1:30 PM", "Florida 1:35 PM": "Florida 1:30 PM",
+    "Florida 9:45 PM": "Florida 9:45 PM", "Florida 9:50 PM": "Florida 9:45 PM",
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
     "New Jersey 12:50 PM": "New Jersey 12:50 PM", "New Jersey 10:57 PM": "New Jersey 10:50 PM",
+    "New Jersey 10:50 PM": "New Jersey 10:50 PM",
+    "Georgia 12:29 PM": "Georgia 12:30 PM",
     "Georgia 12:30 PM": "Georgia 12:30 PM",
     "Georgia 6:59 PM": "Georgia 7 PM",                    # ⬅️ BUG B CORREGIDO (Evening)
-    "Georgia 11:34 PM": "Georgia 12:34 AM",               # ⬅️ BUG A CORREGIDO (Night)
+    "Georgia 11:34 PM": "Georgia 11:40 PM",               # ⬅️ BUG A CORREGIDO (Night)
     "Tennessee 10:20 AM": "Tennessee 10:20 AM", "Tennessee 1:20 PM": "Tennessee 1:20 PM", "Tennessee 6:30 PM": "Tennessee 7:20 PM",
+    "Tennessee 10:20 AM": "Tennessee 10:20 AM", "Tennessee 1:20 PM": "Tennessee 1:20 PM",
+    "Tennessee 7:20 PM": "Tennessee 7:20 PM",
 
     # USA - Enloteria (Fallback para Fijo y Corridos)
-    "Florida Tarde": "Florida 9:50 PM",
+    "Florida Tarde": "Florida 9:45 PM",
     "New York Tarde": "New York 10:30 PM",
     "New Jersey Tarde": "New Jersey 10:50 PM",
     "Georgia Tarde": "Georgia 7 PM",
     "Texas Tarde": "Texas 7 PM",
     "Tennessee Día": "Tennessee 1:20 PM",
 }
+
+
+# Lista cerrada de fuentes oficiales autorizadas para escribir resultados y calcular premios.
+FUENTES_OFICIALES_PICK = (
+    "king_lottery_official",
+    "georgia_lottery_official",
+    "florida_lottery_official",
+    "texas_lottery_official",
+    "nj_lottery_official",
+    "tennessee_lottery_official",
+    "ny_state_gaming_commission",
+)
+
+FUENTES_OFICIALES_TRADICIONAL = (
+    "anguilla_lottery_official",
+)
+
+FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL
 
 TZ_CUBA = ZoneInfo('America/Havana')
 TZ_ESTE = ZoneInfo('America/New_York')
@@ -68,13 +92,52 @@ def temporada_actual():
     # No aplicar cambio de horario para sorteos del Caribe.
     return 'verano'
 
+def fecha_operativa_cuba(ahora_cuba):
+    """Día operativo compartido con scraper.py: 01:00 a 00:59 del día siguiente."""
+    return (ahora_cuba - timedelta(hours=1)).date()
+
 def sorteo_corre_hoy(sorteo, dia_actual, temporada):
+    """Solo permite importar si existe un horario explícito para temporada y día."""
     horarios = sorteo.horarios
-    if not horarios or not isinstance(horarios, dict): return True
-    bloque = horarios.get(temporada) or horarios.get('invierno') or {}
-    if not bloque: return True
+    if not isinstance(horarios, dict) or not horarios:
+        return False
+    bloque = horarios.get(temporada)
+    if not isinstance(bloque, dict) or not bloque:
+        return False
     valor = bloque.get(dia_actual)
     return bool(valor and str(valor).strip())
+
+
+def validar_numeros_oficiales(pick2, pick3, pick4, pick5):
+    """Rechaza resultados vacíos o con longitud/caracteres inválidos."""
+    campos = (
+        ("Pick2", pick2, 2),
+        ("Pick3", pick3, 3),
+        ("Pick4", pick4, 4),
+        ("Pick5", pick5, 5),
+    )
+    presentes = 0
+    for nombre, valor, longitud in campos:
+        valor = str(valor or "").strip()
+        if not valor:
+            continue
+        presentes += 1
+        if not valor.isdigit() or len(valor) != longitud:
+            return False, f"{nombre} inválido: se esperaba {longitud} dígitos."
+    if not presentes:
+        return False, "la fuente oficial todavía no publicó números ganadores."
+    return True, ""
+
+
+def validar_numeros_tradicionales(fijo, corrido1, corrido2):
+    """Exige las tres posiciones de dos dígitos para fuentes tradicionales."""
+    campos = (("Fijo", fijo), ("Corrido 1", corrido1), ("Corrido 2", corrido2))
+    for nombre, valor in campos:
+        valor = str(valor or "").strip()
+        if not valor.isdigit() or len(valor) != 2:
+            return False, f"{nombre} inválido: se esperaban dos dígitos."
+    return True, ""
+
 
 def calcular_derivados(pick2, pick3, pick4, fijo, c1, c2):
     """Replica la lógica del frontend crear_resultado.html"""
@@ -162,26 +225,16 @@ class Command(BaseCommand):
 
         mapeo_normalizado = {normalizar_texto(k): v for k, v in MAPEO_NOMBRES.items()}
         ahora_cuba = datetime.now(TZ_CUBA)
-        hoy_cuba = ahora_cuba.date()
-        ayer_cuba = hoy_cuba - timedelta(days=1)
+        hoy_cuba = fecha_operativa_cuba(ahora_cuba)
         dia_actual = DIAS_ES[ahora_cuba.weekday()]
         temporada = temporada_actual()
 
         self.stdout.write(f"Día actual: {dia_actual} | Temporada: {temporada}")
-        self.stdout.write(f"Fecha Cuba: {hoy_cuba} | Ayer: {ayer_cuba}")
+        self.stdout.write(f"Fecha operativa Cuba: {hoy_cuba}")
 
         creados = actualizados = errores = premios_ok = 0
+        sin_mapeo = sorteo_no_encontrado = sin_numeros = 0
 
-        # PRIMERA PASADA: identificar qué sorteos tienen datos de enloteria en este JSON
-        sorteos_con_enloteria = set()
-        for item in data:
-            if item.get("fuente") == "enloteria":
-                nombre_web = item.get("sorteo_nombre", "").strip()
-                nombre_db = (MAPEO_NOMBRES.get(nombre_web) or mapeo_normalizado.get(normalizar_texto(nombre_web)))
-                if nombre_db:
-                    sorteos_con_enloteria.add(nombre_db)
-
-        # SEGUNDA PASADA: procesar
         for item in data:
             nombre_web = item.get("sorteo_nombre", "").strip()
             if not nombre_web:
@@ -189,10 +242,19 @@ class Command(BaseCommand):
 
             nombre_db = (MAPEO_NOMBRES.get(nombre_web) or mapeo_normalizado.get(normalizar_texto(nombre_web)))
             if not nombre_db:
+                sin_mapeo += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⚠️ Resultado omitido: no existe alias para '{nombre_web}'."
+                ))
                 continue
 
             sorteo = Sorteo.objects.filter(nombre__iexact=nombre_db).first()
             if not sorteo:
+                sorteo_no_encontrado += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⚠️ Resultado omitido: el alias '{nombre_web}' apunta a "
+                    f"'{nombre_db}', pero ese sorteo no existe en la base de datos."
+                ))
                 continue
             if not sorteo_corre_hoy(sorteo, dia_actual, temporada):
                 continue
@@ -202,31 +264,29 @@ class Command(BaseCommand):
                 continue
 
             fuente = item.get("fuente", "")
+            if fuente not in FUENTES_OFICIALES:
+                self.stdout.write(self.style.WARNING(
+                    f"⏭️ Resultado omitido: fuente no autorizada '{fuente}' para '{nombre_web}'."
+                ))
+                continue
 
-            # ── Filtro estricto por fuente ──
-            if fuente == "enloteria":
-                if fecha != hoy_cuba:
-                    self.stdout.write(self.style.WARNING(
-                        f"⏭️ Descartado {nombre_web} [{fecha}] (enloteria, no es hoy {hoy_cuba})"
-                    ))
-                    continue
-            else:  # lotteryusa y otras
-                if fecha != hoy_cuba:
-                    self.stdout.write(self.style.WARNING(
-                        f"⏭️ Descartado {nombre_web} [{fecha}] (usa, no es hoy ni ayer)"
-                    ))
-                    continue
+            # Todas las fuentes aceptadas son oficiales y deben pertenecer al día operativo.
+            if fecha != hoy_cuba:
+                self.stdout.write(self.style.WARNING(
+                    f"⏭️ Descartado {nombre_web} [{fecha}] (no pertenece al día operativo {hoy_cuba})"
+                ))
+                continue
 
             resultado_existente = Resultado.objects.filter(sorteo=sorteo, fecha=fecha).first()
 
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente == "lotteryusa":
-                pick2_val = item.get("pick2", "")
-                pick3_val = item.get("pick3", "")
-                pick4_val = item.get("pick4", "")
-                pick5_val = item.get("pick5", "")
+            if fuente in FUENTES_OFICIALES_PICK:
+                pick2_val = str(item.get("pick2") or "").strip()
+                pick3_val = str(item.get("pick3") or "").strip()
+                pick4_val = str(item.get("pick4") or "").strip()
+                pick5_val = str(item.get("pick5") or "").strip()
 
                 if not pick3_val and item.get("numeros"):
                     raw_nums = [str(x).strip() for x in item.get("numeros")]
@@ -240,23 +300,22 @@ class Command(BaseCommand):
                     corrido1_val = pick3_val[:2].zfill(2)
                     corrido2_val = (pick3_val[0] + pick3_val[2]).zfill(2)
 
-                if nombre_db in sorteos_con_enloteria:
-                    if resultado_existente and resultado_existente.fijo:
-                        fijo_val = resultado_existente.fijo
-                        corrido1_val = resultado_existente.corrido_1
-                        corrido2_val = resultado_existente.corrido_2
-
-            else:  # enloteria
-                raw_nums = [str(x).strip() for x in item.get("numeros", [])]
-                fijo_val = raw_nums[0].zfill(2) if len(raw_nums) > 0 else ''
-                corrido1_val = raw_nums[1].zfill(2) if len(raw_nums) > 1 else ''
-                corrido2_val = raw_nums[2].zfill(2) if len(raw_nums) > 2 else ''
-
-                if resultado_existente:
-                    pick2_val = resultado_existente.pick2 or ''
-                    pick3_val = resultado_existente.pick3 or ''
-                    pick4_val = resultado_existente.pick4 or ''
-                    pick5_val = resultado_existente.pick5 or ''
+                numeros_validos, motivo_numeros = validar_numeros_oficiales(
+                    pick2_val, pick3_val, pick4_val, pick5_val
+                )
+            else:
+                fijo_val = str(item.get("fijo") or "").strip()
+                corrido1_val = str(item.get("corrido_1") or "").strip()
+                corrido2_val = str(item.get("corrido_2") or "").strip()
+                numeros_validos, motivo_numeros = validar_numeros_tradicionales(
+                    fijo_val, corrido1_val, corrido2_val
+                )
+            if not numeros_validos:
+                sin_numeros += 1
+                self.stdout.write(self.style.WARNING(
+                    f"⏭️ Resultado omitido para '{nombre_web}': {motivo_numeros}"
+                ))
+                continue
 
             derivados = calcular_derivados(pick2_val, pick3_val, pick4_val, fijo_val, corrido1_val, corrido2_val)
 
@@ -288,21 +347,19 @@ class Command(BaseCommand):
                     creados += 1
                 premios_ok += 1
 
-                if fuente == "lotteryusa":
-                    self.stdout.write(self.style.SUCCESS(
-                        f"✅ {nombre_db} [{fecha}] (usa) -> P3={pick3_val or '-'} P2={pick2_val or '-'} P4={pick4_val or '-'} P5={pick5_val or '-'} F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
-                    ))
-                else:
-                    self.stdout.write(self.style.SUCCESS(
-                        f"✅ {nombre_db} [{fecha}] (enlo) -> F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
-                    ))
+                self.stdout.write(self.style.SUCCESS(
+                    f"✅ {nombre_db} [{fecha}] ({fuente}) -> P3={pick3_val or '-'} P2={pick2_val or '-'} P4={pick4_val or '-'} P5={pick5_val or '-'} F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
+                ))
 
             except Exception as e:
                 errores += 1
                 self.stdout.write(self.style.ERROR(f"❌ Error procesando '{nombre_web}': {str(e)}"))
 
         self.stdout.write(self.style.SUCCESS(
-            f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, Premios OK={premios_ok}, Errores={errores}"
+            f"\nResumen Final -> Creados={creados}, Actualizados={actualizados}, "
+            f"Premios OK={premios_ok}, Errores={errores}, "
+            f"Sin mapeo={sin_mapeo}, Sorteo no encontrado={sorteo_no_encontrado}, "
+            f"Sin números válidos={sin_numeros}"
         ))
 
 if __name__ == "__main__":
