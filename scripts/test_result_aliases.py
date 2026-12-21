@@ -202,10 +202,17 @@ class ImporterSourceRoutingTests(unittest.TestCase):
             "ny_state_gaming_commission",
         }.issubset(sources))
 
+    def test_anguilla_official_source_uses_traditional_allowlist(self):
+        traditional = set(load_constant("FUENTES_OFICIALES_TRADICIONAL"))
+        all_official = set(load_constant("FUENTES_OFICIALES"))
+        self.assertEqual(traditional, {"anguilla_lottery_official"})
+        self.assertIn("anguilla_lottery_official", all_official)
+        self.assertNotIn("anguilla_lottery_official", set(load_constant("FUENTES_OFICIALES_PICK")))
+
     def test_unknown_sources_cannot_fall_through_to_enloteria_parser(self):
         source = IMPORTER.read_text(encoding="utf-8")
         self.assertIn(
-            'if fuente not in FUENTES_OFICIALES_PICK:',
+            'if fuente not in FUENTES_OFICIALES:',
             source,
         )
         self.assertNotIn('elif fuente == "enloteria":', source)
@@ -239,6 +246,20 @@ class ImporterScheduleTests(unittest.TestCase):
         self.assertTrue(self.sorteo_corre_hoy(sorteo, "lunes", "verano"))
         self.assertFalse(self.sorteo_corre_hoy(sorteo, "martes", "verano"))
         self.assertFalse(self.sorteo_corre_hoy(sorteo, "lunes", "primavera"))
+
+
+class TraditionalResultPayloadTests(unittest.TestCase):
+
+    def setUp(self):
+        self.validar = load_function("validar_numeros_tradicionales")
+
+    def test_accepts_three_two_digit_positions(self):
+        self.assertEqual(self.validar("01", "02", "03"), (True, ""))
+
+    def test_rejects_missing_or_malformed_positions(self):
+        self.assertFalse(self.validar("01", "02", "")[0])
+        self.assertFalse(self.validar("1", "02", "03")[0])
+        self.assertFalse(self.validar("01", "0A", "03")[0])
 
 
 class OfficialResultPayloadTests(unittest.TestCase):
