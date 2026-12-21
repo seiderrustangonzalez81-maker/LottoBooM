@@ -380,14 +380,27 @@ def _resultado_tiene_cambios(resultado_existente, campos_nuevos):
 
 
 def _validar_reversion_premios_segura(premios_anteriores, sorteo, fecha):
-    """Impide revertir automáticamente premios ya acreditados sin desglose contable."""
-    pagados = [premio for premio in premios_anteriores if premio.cobrado]
-    if pagados:
-        ids = ", ".join(str(premio.id) for premio in pagados)
+    """Bloquea la corrección si existe cualquier rastro contable del premio."""
+    from roles.models import MovimientoFondo
+
+    bloqueados = []
+    for premio in premios_anteriores:
+        tiene_movimientos = MovimientoFondo.objects.filter(
+            datos_transferencia__premio_id=premio.id
+        ).exists()
+        if premio.cobrado or tiene_movimientos:
+            bloqueados.append((premio.id, premio.cobrado, tiene_movimientos))
+
+    if bloqueados:
+        detalle = ", ".join(
+            f"#{premio_id}(cobrado={cobrado}, movimiento={movimiento})"
+            for premio_id, cobrado, movimiento in bloqueados
+        )
         raise ValueError(
             f"No se puede corregir automáticamente {sorteo.nombre} del "
-            f"{fecha.strftime('%d/%m/%Y')}: existen premios acreditados "
-            f"({ids}) sin desglose de reversión. Requiere ajuste financiero manual."
+            f"{fecha.strftime('%d/%m/%Y')}: hay premios pagados o con movimientos "
+            f"contables asociados ({detalle}). Requiere conciliación y reversión "
+            "financiera explícita; no se eliminarán esos registros."
         )
 
 
