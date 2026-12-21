@@ -538,3 +538,44 @@ class RechargeAtomicityTests(TestCase):
         self.assertFalse(
             Rol.objects.filter(usuario=self.cliente, tipo="cliente").exists()
         )
+
+
+    def test_cliente_solicita_recarga_sin_duplicar_pendientes_y_solo_con_via_receptora(self):
+        Rol.objects.create(usuario=self.cliente, tipo="cliente", activo=True)
+        self.client.force_login(self.cliente)
+        url = "/roles/solicitar/recarga/"
+        payload = {
+            "gestor": self.gestor.id,
+            "monto": "75.00",
+            "forma_pago": self.forma_pago.id,
+            "mensaje": "Primera recarga",
+        }
+        first = self.client.post(url, payload)
+        self.assertEqual(first.status_code, 302)
+        second = self.client.post(url, payload)
+        self.assertEqual(second.status_code, 302)
+        self.assertEqual(
+            SolicitudRecarga.objects.filter(
+                cliente=self.cliente,
+                gestor=self.gestor,
+                forma_pago=self.forma_pago,
+                estado="pendiente",
+            ).count(),
+            1,
+        )
+
+        self.via.direccion = "enviar"
+        self.via.save(update_fields=["direccion"])
+        third = self.client.post(url, {
+            **payload,
+            "monto": "80.00",
+        })
+        self.assertEqual(third.status_code, 302)
+        self.assertEqual(
+            SolicitudRecarga.objects.filter(
+                cliente=self.cliente,
+                gestor=self.gestor,
+                forma_pago=self.forma_pago,
+            ).count(),
+            1,
+        )
