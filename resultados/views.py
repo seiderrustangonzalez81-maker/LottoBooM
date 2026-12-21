@@ -793,7 +793,7 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
         try:
             from decimal import Decimal as _DSup
-            super_jugadas_candidatas = Jugada.objects.filter(
+            super_jugadas_candidatas = Jugada.objects.select_for_update().filter(
                 forma_juego__nombre__iexact='superparlet',
                 fecha_sorteo=resultado.fecha,
                 estado__in=['confirmada', 'pendiente'],
@@ -821,10 +821,14 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
                 if not otro_resultado:
                     continue
 
-                Premio.objects.filter(
+                premios_super_anteriores = Premio.objects.select_for_update().filter(
                     jugada=sj,
                     metadata__resultado_id__in=[resultado.id, otro_resultado.id],
-                ).delete()
+                )
+                _validar_reversion_premios_segura(
+                    list(premios_super_anteriores), resultado.sorteo, resultado.fecha
+                )
+                premios_super_anteriores.delete()
 
                 es_ganadora, monto_premio, multiplicador, pares_gan = _superparlet_evaluar(
                     sj, resultado, otro_resultado
@@ -861,41 +865,65 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
                 if forma_pago:
                     from roles.utils import _aplicar_ingreso_a_fondo
-                    monto_al_fondo, descuento_postpago = _aplicar_ingreso_a_fondo(
-                        cliente=cliente, gestor=gestor,
-                        forma_pago=forma_pago, monto=monto_premio,
+                    extra_mov = {
+                        'tipo': 'premio_superparlet',
+                        'premio_id': premio.id,
+                        'jugada_id': sj.id,
+                        'sorteo_A': resultado.sorteo.nombre,
+                        'sorteo_B': otro_resultado.sorteo.nombre,
+                    }
+                    (
+                        monto_al_fondo,
+                        descuento_postpago,
+                        descuento_prestamo,
+                        pagos_prestamos,
+                    ) = _aplicar_ingreso_a_fondo(
+                        cliente=cliente,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=monto_premio,
+                        tipo_mov='premio',
+                        extra_data=extra_mov,
+                        _return_detalle=True,
                     )
+                    movimientos_premio = list(MovimientoFondo.objects.filter(
+                        datos_transferencia__premio_id=premio.id
+                    ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id'))
+                    distribuido = (
+                        monto_al_fondo + descuento_postpago + descuento_prestamo
+                    )
+                    if distribuido != monto_premio or not movimientos_premio:
+                        raise RuntimeError(
+                            f'Acreditación incompleta del SuperParlet #{premio.id}: '
+                            f'bruto={monto_premio}, distribuido={distribuido}, '
+                            f'movimientos={len(movimientos_premio)}.'
+                        )
+
+                    metadata = dict(premio.metadata or {})
+                    metadata['acreditacion'] = {
+                        'monto_bruto': str(monto_premio),
+                        'monto_al_fondo': str(monto_al_fondo),
+                        'descuento_postpago': str(descuento_postpago),
+                        'descuento_prestamo': str(descuento_prestamo),
+                        'pagos_prestamos': pagos_prestamos,
+                        'movimientos': [
+                            {
+                                'id': mov['id'], 'tipo': mov['tipo'],
+                                'monto': str(mov['monto']),
+                                'emisor_id': mov['emisor_id'],
+                                'receptor_id': mov['receptor_id'],
+                            }
+                            for mov in movimientos_premio
+                        ],
+                    }
+                    premio.metadata = metadata
                     premio.cobrado = True
                     premio.estado = 'pagado'
                     premio.fecha_pago = timezone.now()
                     premio.pagado_por = request.user
-                    premio.save(update_fields=['cobrado', 'estado', 'fecha_pago', 'pagado_por'])
-
-                    _fp_pre = Fondo.objects.filter(
-                        usuario=cliente, forma_pago=forma_pago, activo=True
-                    ).first()
-                    _saldo_pre = _fp_pre.monto if _fp_pre else 0
-
-                    MovimientoFondo.objects.create(
-                        emisor=None, receptor=cliente,
-                        forma_pago=forma_pago, monto=monto_premio,
-                        tipo='premio', estado='confirmado',
-                        motivo=f"Premio SuperParlet · jugada #{sj.id}",
-                        saldo_antes=_saldo_pre - monto_al_fondo,
-                        saldo_despues=_saldo_pre,
-                        datos_transferencia={
-                            'tipo': 'premio_superparlet',
-                            'premio_id': premio.id,
-                            'jugada_id': sj.id,
-                            'sorteo_A': resultado.sorteo.nombre,
-                            'sorteo_B': otro_resultado.sorteo.nombre,
-                            'fijo_A': (resultado.derivados or {}).get('fijo'),
-                            'fijo_B': (otro_resultado.derivados or {}).get('fijo'),
-                            'pares_ganadores': pares_gan,
-                            'fecha': timezone.now().isoformat(),
-                        },
-                        nota=f"Premio SuperParlet {resultado.sorteo.nombre} + {otro_resultado.sorteo.nombre}",
-                    )
+                    premio.save(update_fields=[
+                        'metadata', 'cobrado', 'estado', 'fecha_pago', 'pagado_por'
+                    ])
 
                     crear_notificacion(
                         usuario=cliente, tipo='premio',
