@@ -61,8 +61,7 @@ MAPEO_NOMBRES = {
 
 # Fuentes que entregan Pick2–Pick5/Pick3–Pick4 directamente.
 # EnLoteria se mantiene separado y nunca recibe fuentes desconocidas por caída al else.
-FUENTES_RESULTADOS_PICK = (
-    "lotteryusa",
+FUENTES_OFICIALES_PICK = (
     "florida_lottery_official",
     "texas_lottery_official",
     "nj_lottery_official",
@@ -193,16 +192,6 @@ class Command(BaseCommand):
         creados = actualizados = errores = premios_ok = 0
         sin_mapeo = sorteo_no_encontrado = 0
 
-        # PRIMERA PASADA: identificar qué sorteos tienen datos de enloteria en este JSON
-        sorteos_con_enloteria = set()
-        for item in data:
-            if item.get("fuente") == "enloteria":
-                nombre_web = item.get("sorteo_nombre", "").strip()
-                nombre_db = (MAPEO_NOMBRES.get(nombre_web) or mapeo_normalizado.get(normalizar_texto(nombre_web)))
-                if nombre_db:
-                    sorteos_con_enloteria.add(nombre_db)
-
-        # SEGUNDA PASADA: procesar
         for item in data:
             nombre_web = item.get("sorteo_nombre", "").strip()
             if not nombre_web:
@@ -232,32 +221,25 @@ class Command(BaseCommand):
                 continue
 
             fuente = item.get("fuente", "")
-            if fuente not in FUENTES_RESULTADOS_PICK and fuente != "enloteria":
+            if fuente not in FUENTES_OFICIALES_PICK:
                 self.stdout.write(self.style.WARNING(
                     f"⏭️ Resultado omitido: fuente no autorizada '{fuente}' para '{nombre_web}'."
                 ))
                 continue
 
-            # ── Filtro estricto por día operativo ──
-            if fuente == "enloteria":
-                if fecha != hoy_cuba:
-                    self.stdout.write(self.style.WARNING(
-                        f"⏭️ Descartado {nombre_web} [{fecha}] (enloteria, no es hoy {hoy_cuba})"
-                    ))
-                    continue
-            else:  # lotteryusa y otras
-                if fecha != hoy_cuba:
-                    self.stdout.write(self.style.WARNING(
-                        f"⏭️ Descartado {nombre_web} [{fecha}] (no pertenece al día operativo {hoy_cuba})"
-                    ))
-                    continue
+            # Todas las fuentes aceptadas son oficiales y deben pertenecer al día operativo.
+            if fecha != hoy_cuba:
+                self.stdout.write(self.style.WARNING(
+                    f"⏭️ Descartado {nombre_web} [{fecha}] (no pertenece al día operativo {hoy_cuba})"
+                ))
+                continue
 
             resultado_existente = Resultado.objects.filter(sorteo=sorteo, fecha=fecha).first()
 
             pick2_val = pick3_val = pick4_val = pick5_val = ''
             fijo_val = corrido1_val = corrido2_val = ''
 
-            if fuente in FUENTES_RESULTADOS_PICK:
+            if fuente in FUENTES_OFICIALES_PICK:
                 pick2_val = item.get("pick2", "")
                 pick3_val = item.get("pick3", "")
                 pick4_val = item.get("pick4", "")
@@ -274,24 +256,6 @@ class Command(BaseCommand):
                     fijo_val = pick3_val[-2:].zfill(2)
                     corrido1_val = pick3_val[:2].zfill(2)
                     corrido2_val = (pick3_val[0] + pick3_val[2]).zfill(2)
-
-                if fuente == "lotteryusa" and nombre_db in sorteos_con_enloteria:
-                    if resultado_existente and resultado_existente.fijo:
-                        fijo_val = resultado_existente.fijo
-                        corrido1_val = resultado_existente.corrido_1
-                        corrido2_val = resultado_existente.corrido_2
-
-            elif fuente == "enloteria":  # Solo EnLoteria explícita
-                raw_nums = [str(x).strip() for x in item.get("numeros", [])]
-                fijo_val = raw_nums[0].zfill(2) if len(raw_nums) > 0 else ''
-                corrido1_val = raw_nums[1].zfill(2) if len(raw_nums) > 1 else ''
-                corrido2_val = raw_nums[2].zfill(2) if len(raw_nums) > 2 else ''
-
-                if resultado_existente:
-                    pick2_val = resultado_existente.pick2 or ''
-                    pick3_val = resultado_existente.pick3 or ''
-                    pick4_val = resultado_existente.pick4 or ''
-                    pick5_val = resultado_existente.pick5 or ''
 
             derivados = calcular_derivados(pick2_val, pick3_val, pick4_val, fijo_val, corrido1_val, corrido2_val)
 
@@ -323,14 +287,9 @@ class Command(BaseCommand):
                     creados += 1
                 premios_ok += 1
 
-                if fuente in FUENTES_RESULTADOS_PICK:
-                    self.stdout.write(self.style.SUCCESS(
-                        f"✅ {nombre_db} [{fecha}] ({fuente}) -> P3={pick3_val or '-'} P2={pick2_val or '-'} P4={pick4_val or '-'} P5={pick5_val or '-'} F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
-                    ))
-                else:
-                    self.stdout.write(self.style.SUCCESS(
-                        f"✅ {nombre_db} [{fecha}] (enloteria) -> F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
-                    ))
+                self.stdout.write(self.style.SUCCESS(
+                    f"✅ {nombre_db} [{fecha}] ({fuente}) -> P3={pick3_val or '-'} P2={pick2_val or '-'} P4={pick4_val or '-'} P5={pick5_val or '-'} F={fijo_val or '-'} C1={corrido1_val or '-'} C2={corrido2_val or '-'} (premios: {premios_count})"
+                ))
 
             except Exception as e:
                 errores += 1
