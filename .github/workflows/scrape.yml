@@ -47,11 +47,16 @@ jobs:
           python -m pip install beautifulsoup4 requests playwright pypdf tzdata
           python -m playwright install --with-deps chromium
 
-      - name: Validate scraper startup
+      - name: Compile, validate configuration, and run focused tests
         run: |
           python -m py_compile scraper.py
+          python -m py_compile cargar_sorteos.py
+          python -m py_compile sorteos/scripts/cargar_matriz_sorteos.py
           python -m py_compile sorteos/management/commands/load_results.py
           python -m py_compile sorteos/migrations/0005_correct_florida_draw_schedule.py
+          python -m py_compile sorteos/migrations/0006_correct_loteka_draw_schedule.py
+          python -m json.tool config_sorteos_formas.json > /dev/null
+          python -m json.tool sorteos/fixtures/sorteos.json > /dev/null
           python scripts/check_scraper_startup.py
           python -m unittest discover -s tests -v
           python -m unittest scripts/test_result_aliases.py -v
