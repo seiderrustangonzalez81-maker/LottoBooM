@@ -206,5 +206,29 @@ class ImporterScheduleTests(unittest.TestCase):
         self.assertFalse(self.sorteo_corre_hoy(sorteo, "martes", "verano"))
         self.assertFalse(self.sorteo_corre_hoy(sorteo, "lunes", "primavera"))
 
+
+class OfficialResultPayloadTests(unittest.TestCase):
+
+    def setUp(self):
+        self.validar = load_function("validar_numeros_oficiales")
+
+    def test_rejects_empty_official_payload(self):
+        valido, motivo = self.validar("", "", "", "")
+        self.assertFalse(valido)
+        self.assertIn("no publicó", motivo)
+
+    def test_accepts_zero_padded_pick3(self):
+        self.assertEqual(self.validar("", "007", "", ""), (True, ""))
+
+    def test_rejects_wrong_length(self):
+        valido, motivo = self.validar("", "07", "", "")
+        self.assertFalse(valido)
+        self.assertIn("Pick3 inválido", motivo)
+
+    def test_rejects_non_numeric_values(self):
+        valido, motivo = self.validar("", "1A7", "", "")
+        self.assertFalse(valido)
+        self.assertIn("Pick3 inválido", motivo)
+
 if __name__ == "__main__":
     unittest.main()
