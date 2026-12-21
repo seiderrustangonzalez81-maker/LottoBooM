@@ -2392,7 +2392,7 @@ def solicitar(request, tipo):
                         forma_pago=forma_pago,
                         monto=monto,
                         estado__in=['pendiente', 'aceptada'],
-                        creado_en__gte=limite,
+                        fecha_solicitud__gte=limite,
                     ).exists()
                     if duplicada:
                         raise ValueError("Ya existe una solicitud idéntica reciente para ese gestor y forma de pago.")
