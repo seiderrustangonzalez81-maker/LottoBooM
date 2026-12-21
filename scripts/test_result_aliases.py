@@ -211,7 +211,7 @@ class ImporterSourceRoutingTests(unittest.TestCase):
             "FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL",
             source,
         )
-        self.assertNotIn("lotedom_official", source)
+        self.assertNotIn("lotedom_provisional", source)
 
     def test_unknown_sources_cannot_fall_through_to_enloteria_parser(self):
         source = IMPORTER.read_text(encoding="utf-8")
