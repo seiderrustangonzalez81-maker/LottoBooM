@@ -91,7 +91,7 @@ jobs:
           SECRET_KEY: ci-only-not-for-production
           DEBUG: 'True'
         run: |
-          python manage.py test resultados.tests.PrizeReversalSafetyTests --verbosity=2
+          python manage.py test resultados.tests.PrizeReversalSafetyTests roles.tests.PrizeMovementMetadataTests --verbosity=2
 
   scrape:
     if: github.event_name != 'pull_request'
