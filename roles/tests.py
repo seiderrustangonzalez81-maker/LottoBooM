@@ -208,3 +208,68 @@ class PrizeMovementMetadataTests(TestCase):
                 forma_pago=self.forma_pago,
             ).exists()
         )
+
+
+    def test_prize_allocation_tracks_postpago_and_loan_splits(self):
+        from roles.models import Postpago, Prestamo
+        from roles.utils import _aplicar_ingreso_a_fondo
+
+        gestor = User.objects.create_user(username="gestor_premio_test", password="test")
+        prestamista = User.objects.create_user(username="prestamista_premio_test", password="test")
+        postpago = Postpago.objects.create(
+            cliente=self.usuario,
+            gestor=gestor,
+            forma_pago=self.forma_pago,
+            saldo=Decimal("-30.00"),
+        )
+        prestamo = Prestamo.objects.create(
+            solicitante=self.usuario,
+            prestamista=prestamista,
+            gestor=gestor,
+            forma_pago=self.forma_pago,
+            monto=Decimal("20.00"),
+            monto_pagado=Decimal("0.00"),
+            saldo_pendiente=Decimal("20.00"),
+            estado="aprobado",
+        )
+
+        monto_fondo, descuento_postpago, descuento_prestamo, pagos = _aplicar_ingreso_a_fondo(
+            cliente=self.usuario,
+            gestor=gestor,
+            forma_pago=self.forma_pago,
+            monto=Decimal("100.00"),
+            tipo_mov="premio",
+            extra_data={
+                "tipo": "premio_automatico",
+                "premio_id": 77003,
+                "jugada_id": 88003,
+                "sorteo": "Florida 9:45 PM",
+            },
+            _return_detalle=True,
+        )
+
+        self.assertEqual(monto_fondo, Decimal("50.00"))
+        self.assertEqual(descuento_postpago, Decimal("30.00"))
+        self.assertEqual(descuento_prestamo, Decimal("20.00"))
+        self.assertEqual(
+            monto_fondo + descuento_postpago + descuento_prestamo,
+            Decimal("100.00"),
+        )
+        self.assertEqual(pagos[0]["prestamo_id"], prestamo.id)
+        self.assertEqual(postpago.__class__.objects.get(pk=postpago.pk).saldo, Decimal("0.00"))
+        prestamo.refresh_from_db()
+        self.assertEqual(prestamo.saldo_pendiente, Decimal("0.00"))
+        self.assertEqual(
+            Fondo.objects.get(usuario=self.usuario, forma_pago=self.forma_pago).monto,
+            Decimal("50.00"),
+        )
+        self.assertEqual(
+            Fondo.objects.get(usuario=prestamista, forma_pago=self.forma_pago).monto,
+            Decimal("20.00"),
+        )
+        movimientos = MovimientoFondo.objects.filter(
+            datos_transferencia__premio_id=77003
+        )
+        self.assertGreaterEqual(movimientos.count(), 4)
+        for movimiento in movimientos:
+            self.assertEqual(movimiento.datos_transferencia["jugada_id"], 88003)
