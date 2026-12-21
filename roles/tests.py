@@ -138,3 +138,73 @@ class SolicitudRetiroTests(BaseSetup):
         ).first()
         self.assertIsNotNone(mov)
         self.assertEqual(mov.monto, Decimal('10.00'))
+
+
+from unittest.mock import patch
+
+
+class PrizeMovementMetadataTests(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user(
+            username="premio_audit_test",
+            password="test-only-password",
+        )
+        self.forma_pago = FormaPago.objects.create(
+            nombre="Forma premio audit",
+            activo=True,
+        )
+
+    def test_premio_movement_persists_correlation_metadata(self):
+        from roles.utils import _aplicar_ingreso_a_fondo
+
+        resultado = _aplicar_ingreso_a_fondo(
+            cliente=self.usuario,
+            gestor=self.usuario,
+            forma_pago=self.forma_pago,
+            monto=Decimal("100.00"),
+            tipo_mov="premio",
+            extra_data={
+                "tipo": "premio_automatico",
+                "premio_id": 77001,
+                "jugada_id": 88001,
+                "sorteo": "Florida 9:45 PM",
+            },
+            _return_detalle=True,
+        )
+
+        self.assertEqual(resultado, (
+            Decimal("100.00"),
+            Decimal("0.00"),
+            Decimal("0.00"),
+            [],
+        ))
+        movimiento = MovimientoFondo.objects.get(
+            datos_transferencia__premio_id=77001
+        )
+        self.assertEqual(movimiento.tipo, "premio")
+        self.assertEqual(movimiento.datos_transferencia["jugada_id"], 88001)
+        self.assertEqual(movimiento.datos_transferencia["monto_bruto"], 100.0)
+
+    def test_missing_prize_movement_rolls_back_fund_credit(self):
+        from roles.utils import _aplicar_ingreso_a_fondo
+
+        with patch(
+            "roles.utils.MovimientoFondo.objects.create",
+            side_effect=RuntimeError("simulated ledger failure"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated ledger failure"):
+                _aplicar_ingreso_a_fondo(
+                    cliente=self.usuario,
+                    gestor=self.usuario,
+                    forma_pago=self.forma_pago,
+                    monto=Decimal("100.00"),
+                    tipo_mov="premio",
+                    extra_data={"premio_id": 77002, "jugada_id": 88002},
+                )
+
+        self.assertFalse(
+            Fondo.objects.filter(
+                usuario=self.usuario,
+                forma_pago=self.forma_pago,
+            ).exists()
+        )
