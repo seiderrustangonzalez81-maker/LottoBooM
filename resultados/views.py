@@ -653,8 +653,16 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
                     datos_transferencia__premio_id=premio.id
                 ).exists()
 
-                if not premio.cobrado or not ya_tiene_movimiento:
-                    premios_generados += 1
+                if premio.cobrado and ya_tiene_movimiento:
+                    continue
+                if premio.cobrado or ya_tiene_movimiento:
+                    raise RuntimeError(
+                        f"Estado contable inconsistente para premio #{premio.id}: "
+                        f"cobrado={premio.cobrado}, movimiento_encontrado={ya_tiene_movimiento}. "
+                        "Se requiere revisión manual; no se repetirá la acreditación."
+                    )
+
+                premios_generados += 1
 
                     cliente = jugada.usuario
                     gestor = jugada.destinatario or cliente
