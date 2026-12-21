@@ -16,6 +16,7 @@ from scraper import (
     extraer_resultados_tennessee_html,
     extraer_resultados_ny_json,
     extraer_resultados_king_html,
+    extraer_resultados_anguilla_html,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -74,6 +75,39 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["fecha"], "2026-12-20")
 
+
+    def test_anguilla_official_parser_reads_first_and_last_hour_and_ignores_pale(self):
+        html = """
+        <main>
+          <h2>Quiniela</h2>
+          <p>Draw 10:00PM. 20/12/2026</p>
+          <p>FIRST 12 SECOND 34 THIRD 56</p>
+          <p>8:00AM 20/12/2026 01 02 03</p>
+          <h2>Anguilla Pale</h2>
+          <p>Draw 10:00PM. 20/12/2026</p>
+          <p>FIRST 1234 SECOND 5678 THIRD 9012 FOURTH 3456</p>
+          <p>8:00AM 20/12/2026 1111 2222 3333 4444</p>
+        </main>
+        """
+        rows = extraer_resultados_anguilla_html(html, "2026-12-20")
+        by_name = {row["sorteo_nombre"]: row for row in rows}
+        self.assertEqual(set(by_name), {"Anguila 8 AM", "Anguila 10 PM"})
+        self.assertEqual(
+            (by_name["Anguila 8 AM"]["fijo"],
+             by_name["Anguila 8 AM"]["corrido_1"],
+             by_name["Anguila 8 AM"]["corrido_2"]),
+            ("01", "02", "03"),
+        )
+        self.assertEqual(by_name["Anguila 10 PM"]["fijo"], "12")
+        self.assertEqual(by_name["Anguila 10 PM"]["corrido_2"], "56")
+
+    def test_anguilla_official_parser_rejects_stale_dates(self):
+        html = """
+        <main><h2>Quiniela</h2>
+        <p>Draw 10:00PM. 19/12/2026</p>
+        <p>FIRST 12 SECOND 34 THIRD 56</p></main>
+        """
+        self.assertEqual(extraer_resultados_anguilla_html(html, "2026-12-20"), [])
 
     def test_king_official_parser_extracts_midday_and_night_pick3_pick4(self):
         html = """
