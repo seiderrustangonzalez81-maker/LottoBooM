@@ -174,7 +174,7 @@ class ImporterSourceRoutingTests(unittest.TestCase):
             'if fuente not in FUENTES_OFICIALES_PICK:',
             source,
         )
-        self.assertIn('elif fuente == "enloteria":', source)
+        self.assertNotIn('elif fuente == "enloteria":', source)
 
     def test_nonofficial_sources_cannot_write_results(self):
         sources = set(load_constant("FUENTES_OFICIALES_PICK"))
