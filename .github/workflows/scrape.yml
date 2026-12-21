@@ -9,7 +9,9 @@ on:
     branches: [main]
 
 concurrency:
-  group: scrape-loterias-main
+  # Mantener separados los eventos programados, manuales y PR.
+  # Una cola de ejecuciones manuales no debe desplazar la agenda.
+  group: scrape-loterias-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'schedule' && 'schedule' || 'manual') }}
   cancel-in-progress: false
 
 jobs:
