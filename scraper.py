@@ -89,6 +89,9 @@ ALIAS_SORTEOS = {
     "texas 10:12 pm": "Texas 11 PM",
     "new jersey 10:57 pm": "New Jersey 10:50 PM",
     "tennessee 6:30 pm": "Tennessee 7:20 PM",
+    "georgia 12:29 pm": "Georgia 12:30 PM",
+    "georgia 6:59 pm": "Georgia 7 PM",
+    "georgia 11:34 pm": "Georgia 11:40 PM",
 }
 
 URL_CONECTATE = "https://www.conectate.com.do/loterias/"
