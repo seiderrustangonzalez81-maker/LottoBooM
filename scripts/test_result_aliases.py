@@ -202,10 +202,10 @@ class ImporterSourceRoutingTests(unittest.TestCase):
             "ny_state_gaming_commission",
         }.issubset(sources))
 
-    def test_anguilla_official_source_uses_traditional_allowlist(self):
+    def test_official_traditional_sources_use_their_own_allowlist(self):
         traditional = set(load_constant("FUENTES_OFICIALES_TRADICIONAL"))
         source = IMPORTER.read_text(encoding="utf-8")
-        self.assertEqual(traditional, {"anguilla_lottery_official"})
+        self.assertEqual(traditional, {"anguilla_lottery_official", "haiti_bolet_official", "lotedom_official"})
         self.assertNotIn("anguilla_lottery_official", set(load_constant("FUENTES_OFICIALES_PICK")))
         self.assertIn(
             "FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL",
