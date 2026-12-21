@@ -1066,6 +1066,8 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
     if monto <= 0:
         return Decimal('0.00'), Decimal('0.00')
 
+    extra_data = dict(extra_data or {})
+
     with transaction.atomic():
         fondo_pre = Fondo.objects.filter(
             usuario=cliente, forma_pago=forma_pago, activo=True
@@ -1097,7 +1099,8 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                     },
                 )
             except Exception:
-                pass
+                if extra_data.get('premio_id'):
+                    raise
 
         # ═══ FIX_PRESTAMO_INGRESO_V1: cobrar préstamos FIFO ═══
         descuento_prestamo = Decimal('0.00')
