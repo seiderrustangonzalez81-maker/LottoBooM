@@ -23,6 +23,9 @@ on:
       - 'roles/tests.py'
       - 'usuarios/views.py'
       - 'pagos/utils.py'
+      - 'banco/views.py'
+      - 'comercial/views.py'
+      - 'superadmin/views.py'
       - '.github/workflows/scrape.yml'
 
 permissions:
@@ -62,6 +65,9 @@ jobs:
               - 'roles/tests.py'
               - 'usuarios/views.py'
               - 'pagos/utils.py'
+              - 'banco/views.py'
+              - 'comercial/views.py'
+              - 'superadmin/views.py'
 
   validate-pr:
     needs: changes
@@ -96,7 +102,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
       - name: Compile changed financial modules
-        run: python -m py_compile resultados/views.py resultados/tests.py resultados/procesamiento.py resultados/reconciliacion.py roles/utils.py roles/models.py roles/views.py usuarios/views.py pagos/utils.py
+        run: python -m py_compile resultados/views.py resultados/tests.py resultados/procesamiento.py resultados/reconciliacion.py roles/utils.py roles/models.py roles/views.py usuarios/views.py pagos/utils.py banco/views.py comercial/views.py superadmin/views.py
       - name: Run targeted prize safety tests
         env:
           DJANGO_SETTINGS_MODULE: LottoBooM.settings
