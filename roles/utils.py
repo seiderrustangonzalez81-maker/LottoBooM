@@ -1072,13 +1072,16 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
 
         # El fondo general es el vínculo financiero cliente-gestor-forma de pago.
         # No mezclarlo con fondos específicos de un sorteo.
-        fondos = list(
-            Fondo.objects.select_for_update().filter(
-                usuario=cliente,
-                forma_pago=forma_pago,
-                sorteo__isnull=True,
-            ).order_by('id')
+        fondos_qs = Fondo.objects.select_for_update().filter(
+            usuario=cliente,
+            forma_pago=forma_pago,
+            sorteo__isnull=True,
         )
+        if gestor:
+            fondos_qs = fondos_qs.filter(asignado_por=gestor)
+        else:
+            fondos_qs = fondos_qs.filter(asignado_por__isnull=True)
+        fondos = list(fondos_qs.order_by('id'))
         if len(fondos) > 1:
             raise RuntimeError(
                 "Hay varios fondos generales para este cliente y forma de pago; "
