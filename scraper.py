@@ -868,7 +868,7 @@ def extraer_resultados_lotedom_api(payload, fecha_esperada):
 
 
 def scrape_lotedom_oficial(page, fecha_esperada):
-    """Consulta el JSON de presentación publicado por el operador Lotedom."""
+    """Sondea el JSON de Lotedom; es provisional y no se activa para importación financiera."""
     url = "https://lotedom.com/api/v1/presentacion?keys=r_tipo=lotedom"
     try:
         response = page.context.request.get(
@@ -1332,12 +1332,6 @@ def main():
             todos_nuevos.extend(haiti)
         except Exception as e:
             print(f"Error Haiti Bolet oficial: {e}")
-
-        try:
-            lotedom = scrape_lotedom_oficial(page, dia_operativo)
-            todos_nuevos.extend(lotedom)
-        except Exception as e:
-            print(f"Error Lotedom oficial: {e}")
 
         try:
             anguilla = scrape_anguilla_oficial(page, dia_operativo)
