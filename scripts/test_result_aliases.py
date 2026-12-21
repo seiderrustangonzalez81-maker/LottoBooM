@@ -160,6 +160,34 @@ class ResultAliasTests(unittest.TestCase):
 
 
 
+class LotekaOfficialScheduleTests(unittest.TestCase):
+
+    def test_catalog_seed_uses_verified_755_pm_in_both_seasons(self):
+        seed = ROOT / "cargar_sorteos.py"
+        source = seed.read_text(encoding="utf-8")
+        start = source.index('"nombre": "Loteka 7:55 PM"')
+        end = source.index('{"nombre": "Nacional"', start)
+        draw = source[start:end]
+        self.assertEqual(draw.count('"19:55"'), 14)
+        self.assertNotIn('"19:50"', draw)
+
+    def test_old_label_maps_to_official_catalog_name(self):
+        aliases = {normalize(key): value for key, value in load_aliases().items()}
+        self.assertEqual(
+            aliases[normalize("Loteka 7:50 PM")],
+            "Loteka 7:55 PM",
+        )
+
+    def test_migration_preserves_identity_and_rejects_duplicate_catalog_rows(self):
+        migration = (
+            ROOT / "sorteos" / "migrations"
+            / "0006_correct_loteka_draw_schedule.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('old and new and old.pk != new.pk', migration)
+        self.assertIn('draw.nombre = "Loteka 7:55 PM"', migration)
+        self.assertIn('_schedule("19:55")', migration)
+
+
 class ImporterSourceRoutingTests(unittest.TestCase):
 
     def test_all_new_official_sources_are_in_the_pick_importer_allowlist(self):
