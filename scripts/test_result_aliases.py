@@ -7,6 +7,7 @@ import json
 import unicodedata
 from pathlib import Path
 import unittest
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta, timezone
 
 
@@ -40,6 +41,19 @@ def load_constant(name):
                    for target in node.targets):
                 return ast.literal_eval(node.value)
     raise AssertionError(f"No se encontró {name} en load_results.py")
+
+
+
+def load_function(name):
+    tree = ast.parse(IMPORTER.read_text(encoding="utf-8"))
+    node = next(
+        item for item in tree.body
+        if isinstance(item, ast.FunctionDef) and item.name == name
+    )
+    module = ast.Module(body=[node], type_ignores=[])
+    namespace = {}
+    exec(compile(module, str(IMPORTER), "exec"), namespace)
+    return namespace[name]
 
 
 def load_catalog_names():
@@ -169,6 +183,28 @@ class ImporterSourceRoutingTests(unittest.TestCase):
         source = IMPORTER.read_text(encoding="utf-8")
         self.assertNotIn('elif fuente == "enloteria":', source)
 
+
+
+class ImporterScheduleTests(unittest.TestCase):
+
+    def setUp(self):
+        self.sorteo_corre_hoy = load_function("sorteo_corre_hoy")
+
+    def test_missing_schedule_is_not_treated_as_always_open(self):
+        self.assertFalse(
+            self.sorteo_corre_hoy(
+                SimpleNamespace(horarios=None), "lunes", "verano"
+            )
+        )
+
+    def test_requires_explicit_current_season_and_day(self):
+        sorteo = SimpleNamespace(horarios={
+            "verano": {"lunes": "12:30"},
+            "invierno": {"lunes": "11:30"},
+        })
+        self.assertTrue(self.sorteo_corre_hoy(sorteo, "lunes", "verano"))
+        self.assertFalse(self.sorteo_corre_hoy(sorteo, "martes", "verano"))
+        self.assertFalse(self.sorteo_corre_hoy(sorteo, "lunes", "primavera"))
 
 if __name__ == "__main__":
     unittest.main()
