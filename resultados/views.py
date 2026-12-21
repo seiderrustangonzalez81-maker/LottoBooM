@@ -363,6 +363,34 @@ def _split_lista(valor):
     return [p.strip() for p in _re.split(r'[\s,;]+', str(valor)) if p.strip()]
 
 
+
+def _resultado_tiene_cambios(resultado_existente, campos_nuevos):
+    """Compara todos los campos de resultado que pueden cambiar premios."""
+    for campo, esperado in campos_nuevos.items():
+        actual = getattr(resultado_existente, campo, None)
+        if campo == "derivados":
+            actual = actual or {}
+            esperado = esperado or {}
+        else:
+            actual = actual or ""
+            esperado = esperado or ""
+        if actual != esperado:
+            return True
+    return False
+
+
+def _validar_reversion_premios_segura(premios_anteriores, sorteo, fecha):
+    """Impide revertir automáticamente premios ya acreditados sin desglose contable."""
+    pagados = [premio for premio in premios_anteriores if premio.cobrado]
+    if pagados:
+        ids = ", ".join(str(premio.id) for premio in pagados)
+        raise ValueError(
+            f"No se puede corregir automáticamente {sorteo.nombre} del "
+            f"{fecha.strftime('%d/%m/%Y')}: existen premios acreditados "
+            f"({ids}) sin desglose de reversión. Requiere ajuste financiero manual."
+        )
+
+
 def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resultado=False):
     sorteo = datos['sorteo']
     fecha = datos['fecha']
@@ -409,24 +437,6 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
     if config.get('corrido2_manual') and not corrido_2:
         raise ValueError("El campo Corrido 2 es obligatorio para este sorteo.")
 
-    if not resultado_existente:
-        if Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exists():
-            raise ValueError(f"Ya existe un resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
-    else:
-        # BLINDAJE ANTI-BUCLE: Si los números no han cambiado, no hacemos nada.
-        if (resultado_existente.pick2 == pick2 and
-            resultado_existente.pick3 == pick3 and
-            resultado_existente.pick4 == pick4 and
-            resultado_existente.pick5 == pick5 and
-            resultado_existente.fijo == fijo and
-            resultado_existente.corrido_1 == corrido_1 and
-            resultado_existente.corrido_2 == corrido_2):
-            return resultado_existente, 0
-
-        duplicado = Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exclude(id=resultado_existente.id).exists()
-        if duplicado:
-            raise ValueError(f"Ya existe otro resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
-
     derivaciones = generar_derivaciones_desde_campos(pick2, pick3, pick4, pick5, fijo, corrido_1, corrido_2)
 
     # ═══ FIX 2: Mantener el pf derivado ═══
@@ -468,7 +478,48 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
     numero_ganador = pick3 or pick4 or pick2 or pick5 or derivaciones.get('pf') or derivaciones.get('fijo') or '-'
 
+
+    campos_resultado = {
+        "pick2": pick2,
+        "pick3": pick3,
+        "pick4": pick4,
+        "pick5": pick5,
+        "pf": derivaciones.get("pf", ""),
+        "fijo": derivaciones.get("fijo", ""),
+        "corrido_1": derivaciones.get("corrido_1", ""),
+        "corrido_2": derivaciones.get("corrido_2", ""),
+        "centena_corrida_1": derivaciones.get("centena_corrida_1", ""),
+        "centena_corrida_2": derivaciones.get("centena_corrida_2", ""),
+        "parlet": parlet_value,
+        "posicion": posicion_value,
+        "tripleta": tripleta_value,
+        "vspf": vspf_value,
+        "vspick2": vspick2_value,
+        "pick2vspf": pick2vspf_value,
+        "numero_ganador": numero_ganador,
+        "derivados": derivaciones,
+    }
+
+    if not resultado_existente:
+        if Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exists():
+            raise ValueError(f"Ya existe un resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
+    else:
+        # BLINDAJE ANTI-BUCLE: comparar todas las modalidades y derivados.
+        if not _resultado_tiene_cambios(resultado_existente, campos_resultado):
+            return resultado_existente, 0
+
+        duplicado = Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exclude(id=resultado_existente.id).exists()
+        if duplicado:
+            raise ValueError(f"Ya existe otro resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
+
     with transaction.atomic():
+        premios_anteriores = Premio.objects.select_for_update().filter(
+            jugada__sorteo=sorteo,
+            jugada__fecha_sorteo=fecha,
+        ).select_related("jugada")
+        if resultado_existente:
+            _validar_reversion_premios_segura(premios_anteriores, sorteo, fecha)
+
         if resultado_existente:
             historial = resultado_existente.metadata.get('historial', [])
             historial.append({
@@ -563,56 +614,12 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
             resultado.save(update_fields=['procesamiento_estado', 'procesamiento_msg'])
             return resultado, 0
 
-        premios_anteriores = Premio.objects.filter(
-            jugada__sorteo=resultado.sorteo,
-            jugada__fecha_sorteo=resultado.fecha,
-        )
         for p_ant in premios_anteriores:
-            try:
-                fp_ant = p_ant.jugada.forma_pago if p_ant.jugada else None
-                if fp_ant and p_ant.jugada.usuario:
-                    f_ant = Fondo.objects.filter(
-                        usuario=p_ant.jugada.usuario,
-                        forma_pago=fp_ant,
-                        activo=True,
-                    ).first()
-                    if f_ant:
-                        saldo_ant_r = f_ant.monto
-                        Fondo.objects.filter(pk=f_ant.pk).update(
-                            monto=F('monto') - p_ant.monto_premio
-                        )
-                        f_ant.refresh_from_db()
-                        saldo_ant_r = f_ant.monto + p_ant.monto_premio
-                        try:
-                            MovimientoFondo.objects.create(
-                                emisor=None,
-                                receptor=p_ant.jugada.usuario,
-                                forma_pago=fp_ant,
-                                monto=-p_ant.monto_premio,
-                                tipo='ajuste',
-                                estado='confirmado',
-                                motivo='Reversion premio #' + str(p_ant.id),
-                                saldo_antes=saldo_ant_r,
-                                saldo_despues=f_ant.monto,
-                                datos_transferencia={
-                                    'premio_id': p_ant.id,
-                                    'resultado_id': resultado.id,
-                                    'reversion': True,
-                                },
-                            )
-                        except Exception:
-                            pass
-            except Exception as e:
-                logger.warning(f"No se pudo revertir Fondo del premio #{p_ant.id}: {e}")
-
-            try:
-                if p_ant.jugada and p_ant.jugada.estado == 'ganadora':
-                    _j = p_ant.jugada
-                    _j.estado = 'pendiente'
-                    _j.monto_premio = Decimal('0')
-                    _j.save(update_fields=['estado', 'monto_premio', 'actualizado_en'])
-            except Exception as _eReset:
-                logger.warning(f"No se pudo resetear estado de jugada #{p_ant.jugada_id}: {_eReset}")
+            if p_ant.jugada and p_ant.jugada.estado == 'ganadora':
+                jugada_anterior = p_ant.jugada
+                jugada_anterior.estado = 'pendiente'
+                jugada_anterior.monto_premio = Decimal('0')
+                jugada_anterior.save(update_fields=['estado', 'monto_premio', 'actualizado_en'])
 
         premios_anteriores.delete()
 
