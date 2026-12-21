@@ -31,6 +31,17 @@ def load_aliases():
     raise AssertionError("No se encontró MAPEO_NOMBRES en load_results.py")
 
 
+
+def load_constant(name):
+    tree = ast.parse(IMPORTER.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            if any(isinstance(target, ast.Name) and target.id == name
+                   for target in node.targets):
+                return ast.literal_eval(node.value)
+    raise AssertionError(f"No se encontró {name} en load_results.py")
+
+
 def load_catalog_names():
     records = json.loads(FIXTURE.read_text(encoding="utf-8"))
     return {
@@ -128,6 +139,35 @@ class ResultAliasTests(unittest.TestCase):
             with self.subTest(source=source):
                 destination = aliases[normalize(source)]
                 self.assertIn(normalize(destination), catalog)
+
+
+
+class ImporterSourceRoutingTests(unittest.TestCase):
+
+    def test_all_new_official_sources_are_in_the_pick_importer_allowlist(self):
+        sources = set(load_constant("FUENTES_RESULTADOS_PICK"))
+        self.assertTrue({
+            "florida_lottery_official",
+            "texas_lottery_official",
+            "nj_lottery_official",
+            "tennessee_lottery_official",
+            "ny_state_gaming_commission",
+        }.issubset(sources))
+
+    def test_unknown_sources_cannot_fall_through_to_enloteria_parser(self):
+        source = IMPORTER.read_text(encoding="utf-8")
+        self.assertIn(
+            'if fuente not in FUENTES_RESULTADOS_PICK and fuente != "enloteria":',
+            source,
+        )
+        self.assertIn('elif fuente == "enloteria":', source)
+
+    def test_enloteria_fixed_values_are_preserved_only_for_lotteryusa_fallback(self):
+        source = IMPORTER.read_text(encoding="utf-8")
+        self.assertIn(
+            'if fuente == "lotteryusa" and nombre_db in sorteos_con_enloteria:',
+            source,
+        )
 
 
 if __name__ == "__main__":
