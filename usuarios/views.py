@@ -982,7 +982,8 @@ def confirmar_recarga(request, movimiento_id):
                 if total_distribuido != movimiento.monto:
                     raise RuntimeError("La distribución de la recarga no coincide con el importe recibido.")
 
-                metadata = dict(movimiento.datos_transferencia or {})
+                metadata = movimiento.datos_transferencia if isinstance(movimiento.datos_transferencia, dict) else {}
+                metadata = dict(metadata)
                 metadata['acreditacion'] = {
                     'monto_bruto': float(movimiento.monto),
                     'monto_al_fondo': float(al_fondo),
@@ -1061,7 +1062,8 @@ def rechazar_recarga(request, movimiento_id):
                     raise ValueError("La recarga ya fue procesada o no está pendiente.")
                 if not es_superadmin and movimiento.emisor_id != user.id:
                     raise PermissionError("La recarga no pertenece a tu cuenta gestora.")
-                metadata = dict(movimiento.datos_transferencia or {})
+                metadata = movimiento.datos_transferencia if isinstance(movimiento.datos_transferencia, dict) else {}
+                metadata = dict(metadata)
                 metadata['motivo_rechazo'] = motivo
                 movimiento.datos_transferencia = metadata
                 movimiento.estado = 'rechazado'
