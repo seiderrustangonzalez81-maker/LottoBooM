@@ -79,13 +79,14 @@ async def inspect_site(browser, name, url):
         if response.request.resource_type in ("xhr", "fetch") or any(word in candidate for word in KEYWORDS):
             print(f"RESPONSE {response.status} {content_type} {safe_url(response.url)}")
         host = urlsplit(response.url).netloc.lower()
+        path = urlsplit(response.url).path
         official_api = (
-            host == "gas-v2.p1.awc.lotteryservices.net"
-            and urlsplit(response.url).path == "/api/v2/draw-games/draws"
-        ) or (
             host == "api-prod.haitibolet.net"
-            or host == "lotedom.com" and "/api/" in urlsplit(response.url).path
-            or host == "www.leidsa.com" and "/api/" in urlsplit(response.url).path
+            and path in ("/haiti-bolet/lastResult", "/haiti-bolet")
+        ) or (
+            host == "lotedom.com" and path == "/api/v1/presentacion"
+        ) or (
+            host == "www.leidsa.com" and "/api/" in path
         )
         if official_api and "json" in content_type:
             try:
@@ -108,8 +109,10 @@ async def inspect_site(browser, name, url):
             await page.wait_for_load_state("networkidle", timeout=12000)
         except Exception:
             pass
-        body = (await page.locator("body").inner_text(timeout=10000)).strip()
-        print("BODY " + " ".join(body.split())[:700])
+        title = (await page.title())[:160]
+        body_length = len(await page.locator("body").inner_text(timeout=10000))
+        print(f"PAGE_TITLE {title!r}")
+        print(f"PAGE_BODY_CHARS {body_length}")
         if pending_responses:
             await asyncio.gather(*pending_responses, return_exceptions=True)
     except Exception as error:
