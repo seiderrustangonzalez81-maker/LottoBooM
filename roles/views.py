@@ -2313,9 +2313,12 @@ def solicitar(request, tipo):
 
     if tipo in ['recarga', 'cobro']:
         for gestor in gestores:
+            direcciones = ['recibir', 'ambos'] if tipo == 'recarga' else ['enviar', 'ambos']
             vias_pago = ViaPago.objects.filter(
                 gestor=gestor,
-                activo=True
+                activo=True,
+                direccion__in=direcciones,
+                forma_pago__activo=True,
             ).exclude(
                 forma_pago__in=[2, 6]
             ).order_by('forma_pago__nombre')
@@ -2344,10 +2347,9 @@ def solicitar(request, tipo):
         monto_str = request.POST.get('monto')
         mensaje = request.POST.get('mensaje', '')
 
-        try:
-            gestor = User.objects.get(id=gestor_id, is_active=True)
-        except User.DoesNotExist:
-            messages.error(request, "Gestor no encontrado.")
+        gestor = gestores.filter(id=gestor_id).first()
+        if not gestor:
+            messages.error(request, "Gestor no válido o no disponible para esta operación.")
             return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
 
         try:
@@ -2369,30 +2371,66 @@ def solicitar(request, tipo):
                 messages.error(request, "No se puede procesar con esta forma de pago.")
                 return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
 
-            solicitud = SolicitudRecarga.objects.create(
-                cliente=user,
+            via_disponible = ViaPago.objects.filter(
                 gestor=gestor,
                 forma_pago=forma_pago,
-                monto=monto,
-                estado='pendiente',
-                mensaje_cliente=mensaje,
-                creado_por=user
-            )
-            crear_notificacion(
-                usuario=gestor,
-                tipo='recarga',
-                mensaje=f"📩 {user.username} ha solicitado una recarga de ${monto} en {forma_pago.nombre}.",
-                datos={
-                    'solicitud_id': solicitud.id,
-                    'cliente': user.username,
-                    'cliente_id': user.id,
-                    'monto': float(monto),
-                    'forma_pago': forma_pago.nombre,
-                    'url_detalle': '/roles/gestionar-solicitudes/'
-                },
-                prioridad='alta',
-                categoria='financiera'
-            )
+                activo=True,
+                direccion__in=['recibir', 'ambos'],
+            ).exists()
+            if not via_disponible:
+                messages.error(request, "Ese gestor no tiene una vía activa para recibir esta forma de pago.")
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+
+            from datetime import timedelta
+            try:
+                with transaction.atomic():
+                    User.objects.select_for_update().get(pk=user.pk)
+                    limite = timezone.now() - timedelta(seconds=60)
+                    duplicada = SolicitudRecarga.objects.filter(
+                        cliente=user,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=monto,
+                        estado__in=['pendiente', 'aceptada'],
+                        creado_en__gte=limite,
+                    ).exists()
+                    if duplicada:
+                        raise ValueError("Ya existe una solicitud idéntica reciente para ese gestor y forma de pago.")
+                    solicitud = SolicitudRecarga.objects.create(
+                        cliente=user,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=monto,
+                        estado='pendiente',
+                        mensaje_cliente=mensaje,
+                        creado_por=user
+                    )
+            except ValueError as error:
+                messages.error(request, str(error))
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+            except Exception:
+                logger.exception("Error creando solicitud de recarga cliente_id=%s gestor_id=%s", user.id, gestor.id)
+                messages.error(request, "No se pudo registrar la solicitud de recarga.")
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+
+            try:
+                crear_notificacion(
+                    usuario=gestor,
+                    tipo='recarga',
+                    mensaje=f"📩 {user.username} ha solicitado una recarga de ${monto} en {forma_pago.nombre}.",
+                    datos={
+                        'solicitud_id': solicitud.id,
+                        'cliente': user.username,
+                        'cliente_id': user.id,
+                        'monto': float(monto),
+                        'forma_pago': forma_pago.nombre,
+                        'url_detalle': '/roles/gestionar-solicitudes/'
+                    },
+                    prioridad='alta',
+                    categoria='financiera'
+                )
+            except Exception:
+                logger.exception("No se pudo notificar solicitud de recarga id=%s", solicitud.id)
             messages.success(request, f"✅ Solicitud de recarga de ${monto} enviada a {gestor.username}.")
 
         elif tipo == 'cobro':
@@ -2406,7 +2444,22 @@ def solicitar(request, tipo):
                 messages.error(request, "No se puede procesar con esta forma de pago.")
                 return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
 
-            fondos_cliente = Fondo.objects.filter(usuario=user, forma_pago=forma_pago, activo=True)
+            via_disponible = ViaPago.objects.filter(
+                gestor=gestor,
+                forma_pago=forma_pago,
+                activo=True,
+                direccion__in=['enviar', 'ambos'],
+            ).exists()
+            if not via_disponible:
+                messages.error(request, "Ese gestor no tiene una vía activa para enviar esta forma de pago.")
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+            fondos_cliente = Fondo.objects.filter(
+                usuario=user,
+                forma_pago=forma_pago,
+                asignado_por=gestor,
+                activo=True,
+                sorteo__isnull=True,
+            )
             total_fondos = sum(f.monto for f in fondos_cliente)
             if total_fondos < monto:
                 messages.error(request, f"No tienes suficiente saldo en {forma_pago.nombre} para cobrar.")
