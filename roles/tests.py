@@ -189,7 +189,7 @@ class PrizeMovementMetadataTests(TestCase):
         from roles.utils import _aplicar_ingreso_a_fondo
 
         with patch(
-            "roles.utils.MovimientoFondo.objects.create",
+            "roles.models.MovimientoFondo.objects.create",
             side_effect=RuntimeError("simulated ledger failure"),
         ):
             with self.assertRaisesRegex(RuntimeError, "simulated ledger failure"):
