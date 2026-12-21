@@ -636,7 +636,10 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
         premios_anteriores.delete()
 
-        jugadas = Jugada.objects.filter(
+        # Serializa el cálculo por jugada: Premio no tiene restricción única
+        # por jugada, por lo que get_or_create por sí solo no evita dos
+        # acreditaciones concurrentes para el mismo resultado.
+        jugadas = Jugada.objects.select_for_update().filter(
             sorteo=resultado.sorteo,
             fecha_sorteo=resultado.fecha,
             estado__in=['confirmada', 'pendiente', 'ganadora'],
