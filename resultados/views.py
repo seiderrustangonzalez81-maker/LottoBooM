@@ -664,109 +664,109 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
                 premios_generados += 1
 
-                    cliente = jugada.usuario
-                    gestor = jugada.destinatario or cliente
-                    forma_pago = jugada.forma_pago
-                    monto_al_fondo = Decimal('0.00')
-                    descuento_postpago = Decimal('0.00')
-                    descuento_prestamo = Decimal('0.00')
-                    pagos_prestamos = []
+                cliente = jugada.usuario
+                gestor = jugada.destinatario or cliente
+                forma_pago = jugada.forma_pago
+                monto_al_fondo = Decimal('0.00')
+                descuento_postpago = Decimal('0.00')
+                descuento_prestamo = Decimal('0.00')
+                pagos_prestamos = []
 
-                    if forma_pago:
-                        from roles.utils import _aplicar_ingreso_a_fondo
-                        extra_mov = {
-                            'tipo': 'premio_automatico',
-                            'premio_id': premio.id,
-                            'jugada_id': jugada.id,
-                            'sorteo': resultado.sorteo.nombre,
-                        }
-                        (
-                            monto_al_fondo,
-                            descuento_postpago,
-                            descuento_prestamo,
-                            pagos_prestamos,
-                        ) = _aplicar_ingreso_a_fondo(
-                            cliente=cliente,
-                            gestor=gestor,
-                            forma_pago=forma_pago,
-                            monto=premio.monto_premio,
-                            tipo_mov='premio',
-                            extra_data=extra_mov,
-                            _return_detalle=True,
-                        )
-
-                        movimientos_premio = list(
-                            MovimientoFondo.objects.filter(
-                                datos_transferencia__premio_id=premio.id
-                            ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id')
-                        )
-                        total_distribuido = (
-                            monto_al_fondo + descuento_postpago + descuento_prestamo
-                        )
-                        if total_distribuido != premio.monto_premio:
-                            raise RuntimeError(
-                                f"Distribución incompleta del premio #{premio.id}: "
-                                f"bruto={premio.monto_premio}, distribuido={total_distribuido}."
-                            )
-                        if not movimientos_premio:
-                            raise RuntimeError(
-                                f"El premio #{premio.id} no generó movimientos contables; "
-                                "se cancela la acreditación."
-                            )
-
-                        metadata = dict(premio.metadata or {})
-                        metadata['acreditacion'] = {
-                            'monto_bruto': str(premio.monto_premio),
-                            'monto_al_fondo': str(monto_al_fondo),
-                            'descuento_postpago': str(descuento_postpago),
-                            'descuento_prestamo': str(descuento_prestamo),
-                            'pagos_prestamos': pagos_prestamos,
-                            'movimientos': [
-                                {
-                                    'id': mov['id'],
-                                    'tipo': mov['tipo'],
-                                    'monto': str(mov['monto']),
-                                    'emisor_id': mov['emisor_id'],
-                                    'receptor_id': mov['receptor_id'],
-                                }
-                                for mov in movimientos_premio
-                            ],
-                        }
-                        premio.metadata = metadata
-                        premio.cobrado = True
-                        premio.estado = 'pagado'
-                        premio.fecha_pago = timezone.now()
-                        premio.pagado_por = request.user
-                        premio.save(update_fields=['metadata', 'cobrado', 'estado', 'fecha_pago', 'pagado_por'])
-
-                    msg_premio = f"🎉 ¡Has ganado ${premio.monto_premio} en {resultado.sorteo.nombre}!"
-                    if forma_pago:
-                        if descuento_postpago > 0:
-                            msg_premio += f" Se descontaron ${descuento_postpago} de postpago."
-                        if descuento_prestamo > 0:
-                            msg_premio += f" Se descontaron ${descuento_prestamo} para préstamos."
-                        if monto_al_fondo > 0:
-                            msg_premio += f" Se acreditaron ${monto_al_fondo} al saldo."
-                        else:
-                            msg_premio += " El premio se aplicó a obligaciones pendientes."
-                    else:
-                        msg_premio += " Está pendiente de acreditación porque no tiene forma de pago asignada."
-
-                    crear_notificacion(
-                        usuario=jugada.usuario,
-                        tipo='premio',
-                        mensaje=msg_premio,
-                        datos={
-                            'premio_id': premio.id,
-                            'monto': float(premio.monto_premio),
-                            'monto_al_fondo': float(monto_al_fondo),
-                            'postpago_descontado': float(descuento_postpago),
-                            'prestamos_descontados': float(descuento_prestamo),
-                            'sorteo': resultado.sorteo.nombre,
-                            'fecha': timezone.now().isoformat(),
-                            'url_detalle': '/resultados/mis-premios/',
-                        },
+                if forma_pago:
+                    from roles.utils import _aplicar_ingreso_a_fondo
+                    extra_mov = {
+                        'tipo': 'premio_automatico',
+                        'premio_id': premio.id,
+                        'jugada_id': jugada.id,
+                        'sorteo': resultado.sorteo.nombre,
+                    }
+                    (
+                        monto_al_fondo,
+                        descuento_postpago,
+                        descuento_prestamo,
+                        pagos_prestamos,
+                    ) = _aplicar_ingreso_a_fondo(
+                        cliente=cliente,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=premio.monto_premio,
+                        tipo_mov='premio',
+                        extra_data=extra_mov,
+                        _return_detalle=True,
                     )
+
+                    movimientos_premio = list(
+                        MovimientoFondo.objects.filter(
+                            datos_transferencia__premio_id=premio.id
+                        ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id')
+                    )
+                    total_distribuido = (
+                        monto_al_fondo + descuento_postpago + descuento_prestamo
+                    )
+                    if total_distribuido != premio.monto_premio:
+                        raise RuntimeError(
+                            f"Distribución incompleta del premio #{premio.id}: "
+                            f"bruto={premio.monto_premio}, distribuido={total_distribuido}."
+                        )
+                    if not movimientos_premio:
+                        raise RuntimeError(
+                            f"El premio #{premio.id} no generó movimientos contables; "
+                            "se cancela la acreditación."
+                        )
+
+                    metadata = dict(premio.metadata or {})
+                    metadata['acreditacion'] = {
+                        'monto_bruto': str(premio.monto_premio),
+                        'monto_al_fondo': str(monto_al_fondo),
+                        'descuento_postpago': str(descuento_postpago),
+                        'descuento_prestamo': str(descuento_prestamo),
+                        'pagos_prestamos': pagos_prestamos,
+                        'movimientos': [
+                            {
+                                'id': mov['id'],
+                                'tipo': mov['tipo'],
+                                'monto': str(mov['monto']),
+                                'emisor_id': mov['emisor_id'],
+                                'receptor_id': mov['receptor_id'],
+                            }
+                            for mov in movimientos_premio
+                        ],
+                    }
+                    premio.metadata = metadata
+                    premio.cobrado = True
+                    premio.estado = 'pagado'
+                    premio.fecha_pago = timezone.now()
+                    premio.pagado_por = request.user
+                    premio.save(update_fields=['metadata', 'cobrado', 'estado', 'fecha_pago', 'pagado_por'])
+
+                msg_premio = f"🎉 ¡Has ganado ${premio.monto_premio} en {resultado.sorteo.nombre}!"
+                if forma_pago:
+                    if descuento_postpago > 0:
+                        msg_premio += f" Se descontaron ${descuento_postpago} de postpago."
+                    if descuento_prestamo > 0:
+                        msg_premio += f" Se descontaron ${descuento_prestamo} para préstamos."
+                    if monto_al_fondo > 0:
+                        msg_premio += f" Se acreditaron ${monto_al_fondo} al saldo."
+                    else:
+                        msg_premio += " El premio se aplicó a obligaciones pendientes."
+                else:
+                    msg_premio += " Está pendiente de acreditación porque no tiene forma de pago asignada."
+
+                crear_notificacion(
+                    usuario=jugada.usuario,
+                    tipo='premio',
+                    mensaje=msg_premio,
+                    datos={
+                        'premio_id': premio.id,
+                        'monto': float(premio.monto_premio),
+                        'monto_al_fondo': float(monto_al_fondo),
+                        'postpago_descontado': float(descuento_postpago),
+                        'prestamos_descontados': float(descuento_prestamo),
+                        'sorteo': resultado.sorteo.nombre,
+                        'fecha': timezone.now().isoformat(),
+                        'url_detalle': '/resultados/mis-premios/',
+                    },
+                )
 
 
         Jugada.objects.filter(
