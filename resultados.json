@@ -430,5 +430,15 @@
     ],
     "fecha": "2026-12-20",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom Noche",
+    "numeros": [
+      "42",
+      "97",
+      "67"
+    ],
+    "fecha": "2026-12-20",
+    "fuente": "enloteria"
   }
 ]
