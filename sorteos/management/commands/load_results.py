@@ -88,10 +88,13 @@ def fecha_operativa_cuba(ahora_cuba):
     return (ahora_cuba - timedelta(hours=1)).date()
 
 def sorteo_corre_hoy(sorteo, dia_actual, temporada):
+    """Solo permite importar si existe un horario explícito para temporada y día."""
     horarios = sorteo.horarios
-    if not horarios or not isinstance(horarios, dict): return True
-    bloque = horarios.get(temporada) or horarios.get('invierno') or {}
-    if not bloque: return True
+    if not isinstance(horarios, dict) or not horarios:
+        return False
+    bloque = horarios.get(temporada)
+    if not isinstance(bloque, dict) or not bloque:
+        return False
     valor = bloque.get(dia_actual)
     return bool(valor and str(valor).strip())
 
