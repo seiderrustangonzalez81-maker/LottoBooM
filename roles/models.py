@@ -1310,14 +1310,19 @@ class SolicitudRecarga(models.Model):
             if not solicitud.forma_pago.activo:
                 return False, "La forma de pago está inactiva."
             via = solicitud.via_pago
-            if (
-                not via
-                or not via.activo
+            es_admin = (
+                solicitud.gestor.is_superuser
+                or solicitud.gestor.roles.filter(tipo='superadmin', activo=True).exists()
+            )
+            if via and (
+                not via.activo
                 or via.gestor_id != solicitud.gestor_id
                 or via.forma_pago_id != solicitud.forma_pago_id
                 or via.direccion not in ('recibir', 'ambos')
             ):
                 return False, "La vía de pago ya no está activa o no corresponde a esta recarga."
+            if not via and not es_admin:
+                return False, "No hay una vía activa para recibir esta recarga."
 
             cliente = User.objects.select_for_update().get(pk=solicitud.cliente_id)
             fondos = list(
@@ -1330,10 +1335,6 @@ class SolicitudRecarga(models.Model):
             )
             if len(fondos) > 1:
                 return False, "El cliente tiene fondos generales duplicados; requiere conciliación antes de recargar."
-            es_admin = (
-                solicitud.gestor.is_superuser
-                or solicitud.gestor.roles.filter(tipo='superadmin', activo=True).exists()
-            )
             if (
                 fondos
                 and fondos[0].asignado_por_id
