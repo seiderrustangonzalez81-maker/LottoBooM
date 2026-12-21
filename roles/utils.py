@@ -1096,6 +1096,7 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                         'postpago_id': pp.id,
                         'gestor': gestor.username,
                         'deuda_restante': float(-pp.saldo) if pp.saldo < 0 else 0.0,
+                        **extra_data,
                     },
                 )
             except Exception:
@@ -1138,9 +1139,13 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                         forma_pago=forma_pago,
                         monto=pago,
                         _skip_prestamos=True,
+                        tipo_mov='pago_prestamo',
+                        extra_data={**extra_data, 'prestamo_id': p_obj.id, 'origen_movimiento': 'pago_prestamo'},
                     )
                 except Exception as e:
                     logger.warning(f"[FIX_PRESTAMO_INGRESO_V1] Error acreditando prestamista: {e}")
+                    if extra_data.get('premio_id'):
+                        raise
 
                 # Movimiento descriptivo
                 try:
@@ -1152,11 +1157,13 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                             'prestamo_id': p_obj.id,
                             'tipo_operacion': 'cobro_automatico_prestamo',
                             'prestamista': p_obj.prestamista.username,
+                            **extra_data,
                         },
                         nota=f"Cobro automático al recibir ingreso",
                     )
                 except Exception:
-                    pass
+                    if extra_data.get('premio_id'):
+                        raise
 
                 # Notificaciones
                 try:
@@ -1234,10 +1241,12 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                         'monto_bruto': float(al_fondo + pagado),
                         'postpago_descontado': float(pagado),
                         **(  {'request_id': request_id} if request_id else {}  ),
+                        **extra_data,
                     },
                 )
             except Exception:
-                pass
+                if extra_data.get('premio_id'):
+                    raise
 
         if _return_detalle:
             return al_fondo, pagado, descuento_prestamo, pagos_prestamos
