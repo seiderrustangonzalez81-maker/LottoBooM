@@ -59,8 +59,7 @@ MAPEO_NOMBRES = {
 }
 
 
-# Fuentes que entregan Pick2–Pick5/Pick3–Pick4 directamente.
-# EnLoteria se mantiene separado y nunca recibe fuentes desconocidas por caída al else.
+# Lista cerrada de fuentes oficiales autorizadas para escribir resultados y calcular premios.
 FUENTES_OFICIALES_PICK = (
     "florida_lottery_official",
     "texas_lottery_official",
