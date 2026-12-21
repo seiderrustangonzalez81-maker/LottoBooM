@@ -80,13 +80,17 @@ class PrizeReversalSafetyTests(SimpleTestCase):
     def test_bloquea_correccion_automatica_si_hay_premio_acreditado(self):
         sorteo = SimpleNamespace(nombre="Florida 9:45 PM")
         premio = SimpleNamespace(id=987, cobrado=True)
-        with self.assertRaisesRegex(ValueError, "premios acreditados"):
-            self.validar_reversion([premio], sorteo, date(2026, 12, 20))
+        with patch("roles.models.MovimientoFondo.objects.filter") as movimientos:
+            movimientos.return_value.exists.return_value = False
+            with self.assertRaisesRegex(ValueError, "premios pagados"):
+                self.validar_reversion([premio], sorteo, date(2026, 12, 20))
 
     def test_permite_reprocesar_si_el_premio_no_fue_acreditado(self):
         sorteo = SimpleNamespace(nombre="Florida 9:45 PM")
         premio = SimpleNamespace(id=988, cobrado=False)
-        self.validar_reversion([premio], sorteo, date(2026, 12, 20))
+        with patch("roles.models.MovimientoFondo.objects.filter") as movimientos:
+            movimientos.return_value.exists.return_value = False
+            self.validar_reversion([premio], sorteo, date(2026, 12, 20))
 
     def test_bloquea_reprocesamiento_si_existe_movimiento_aunque_no_figure_cobrado(self):
         sorteo = SimpleNamespace(nombre="Florida 9:45 PM")
