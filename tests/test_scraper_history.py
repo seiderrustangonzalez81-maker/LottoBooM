@@ -16,6 +16,8 @@ from scraper import (
     extraer_resultados_tennessee_html,
     extraer_resultados_ny_json,
     extraer_resultados_georgia_html,
+    extraer_resultados_king_html,
+    extraer_resultados_anguilla_html,
     extraer_resultado_reciente_enloteria,
     fusionar_historico,
     informar_cobertura,
@@ -74,6 +76,108 @@ class ScraperHistoryTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["fecha"], "2026-12-20")
 
+
+    def test_extracts_georgia_cash3_and_cash4_from_official_draw_labels(self):
+        cash3 = """
+        LAST DRAW RESULTS
+        Night (12/19/2026) 3 4 4
+        Midday (12/20/2026) 8 0 7
+        Evening (12/20/2026) 6 9 2
+        """
+        cash4 = """
+        LAST DRAW RESULTS
+        Night (12/19/2026) 1 2 3 4
+        Midday (12/20/2026) 0 0 7 8
+        Evening (12/20/2026) 6 9 2 1
+        """
+
+        self.assertEqual(
+            extraer_resultados_georgia_html(cash3, 3)["Midday"],
+            {"fecha_local": "2026-12-20", "numeros": "807"},
+        )
+        self.assertEqual(
+            extraer_resultados_georgia_html(cash4, 4)["Evening"],
+            {"fecha_local": "2026-12-20", "numeros": "6921"},
+        )
+
+
+    def test_georgia_official_times_are_canonicalized(self):
+        self.assertEqual(canonicalizar_nombre_sorteo("Georgia 12:29 PM"), "Georgia 12:30 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Georgia 6:59 PM"), "Georgia 7 PM")
+        self.assertEqual(canonicalizar_nombre_sorteo("Georgia 11:34 PM"), "Georgia 11:40 PM")
+
+
+    def test_anguilla_official_parser_reads_first_and_last_hour_and_ignores_pale(self):
+        html = """
+        <main>
+          <h2>Quiniela</h2>
+          <p>Draw 10:00PM. 20/12/2026</p>
+          <p>FIRST 12 SECOND 34 THIRD 56</p>
+          <p>8:00AM 20/12/2026 01 02 03</p>
+          <h2>Anguilla Pale</h2>
+          <p>Draw 10:00PM. 20/12/2026</p>
+          <p>FIRST 1234 SECOND 5678 THIRD 9012 FOURTH 3456</p>
+          <p>8:00AM 20/12/2026 1111 2222 3333 4444</p>
+        </main>
+        """
+        rows = extraer_resultados_anguilla_html(html, "2026-12-20")
+        by_name = {row["sorteo_nombre"]: row for row in rows}
+        self.assertEqual(set(by_name), {"Anguila 8 AM", "Anguila 10 PM"})
+        self.assertEqual(
+            (by_name["Anguila 8 AM"]["fijo"],
+             by_name["Anguila 8 AM"]["corrido_1"],
+             by_name["Anguila 8 AM"]["corrido_2"]),
+            ("01", "02", "03"),
+        )
+        self.assertEqual(by_name["Anguila 10 PM"]["fijo"], "12")
+        self.assertEqual(by_name["Anguila 10 PM"]["corrido_2"], "56")
+
+    def test_anguilla_official_parser_rejects_stale_dates(self):
+        html = """
+        <main><h2>Quiniela</h2>
+        <p>Draw 10:00PM. 19/12/2026</p>
+        <p>FIRST 12 SECOND 34 THIRD 56</p></main>
+        """
+        self.assertEqual(extraer_resultados_anguilla_html(html, "2026-12-20"), [])
+
+    def test_king_official_parser_extracts_midday_and_night_pick3_pick4(self):
+        html = """
+        <main>
+          <h2>SXM Pick 3 &amp; Pick 4</h2>
+          <section>
+            <h3>Medio día</h3>
+            <p>Anterior</p>
+            <p>318 Pick 3</p><p>5943 Pick 4</p>
+            <p>jueves 17 diciembre 2026</p>
+          </section>
+          <h2>SXM Pick 3 &amp; Pick 4</h2>
+          <section>
+            <h3>Noche</h3>
+            <p>Reciente</p>
+            <p>257 Pick 3</p><p>3954 Pick 4</p>
+            <p>jueves 17 diciembre 2026</p>
+          </section>
+        </main>
+        """
+        rows = extraer_resultados_king_html(html, "2026-12-17")
+        self.assertEqual(
+            [(row["sorteo_nombre"], row["pick3"], row["pick4"]) for row in rows],
+            [
+                ("King Lottery Día", "318", "5943"),
+                ("King Lottery Noche", "257", "3954"),
+            ],
+        )
+
+    def test_king_official_parser_rejects_stale_results(self):
+        html = """
+        <main>
+          <h2>SXM Pick 3 &amp; Pick 4</h2>
+          <section><h3>Medio día</h3>
+          <p>Anterior</p><p>318 Pick 3</p><p>5943 Pick 4</p>
+          <p>jueves 17 diciembre 2026</p></section>
+        </main>
+        """
+        self.assertEqual(extraer_resultados_king_html(html, "2026-12-20"), [])
 
     def test_lotteryusa_navigation_budget_stays_below_fifteen_minutes(self):
         self.assertNotIn("Florida 1:30 PM", URLS_MULTI)
@@ -222,35 +326,6 @@ class ScraperHistoryTests(unittest.TestCase):
             informar_cobertura([{"sorteo_nombre": name} for name in source_names])
 
         self.assertIn("Nombres distintos obtenidos: 15/53", output.getvalue())
-
-
-    def test_extracts_georgia_cash3_and_cash4_from_official_draw_labels(self):
-        cash3 = """
-        LAST DRAW RESULTS
-        Night (12/19/2026) 3 4 4
-        Midday (12/20/2026) 8 0 7
-        Evening (12/20/2026) 6 9 2
-        """
-        cash4 = """
-        LAST DRAW RESULTS
-        Night (12/19/2026) 1 2 3 4
-        Midday (12/20/2026) 0 0 7 8
-        Evening (12/20/2026) 6 9 2 1
-        """
-
-        self.assertEqual(
-            extraer_resultados_georgia_html(cash3, 3)["Midday"],
-            {"fecha_local": "2026-12-20", "numeros": "807"},
-        )
-        self.assertEqual(
-            extraer_resultados_georgia_html(cash4, 4)["Evening"],
-            {"fecha_local": "2026-12-20", "numeros": "6921"},
-        )
-
-    def test_georgia_official_times_are_canonicalized(self):
-        self.assertEqual(canonicalizar_nombre_sorteo("Georgia 12:29 PM"), "Georgia 12:30 PM")
-        self.assertEqual(canonicalizar_nombre_sorteo("Georgia 6:59 PM"), "Georgia 7 PM")
-        self.assertEqual(canonicalizar_nombre_sorteo("Georgia 11:34 PM"), "Georgia 11:40 PM")
 
     def test_known_source_aliases_are_canonicalized(self):
         self.assertEqual(canonicalizar_nombre_sorteo("Anguilla 8AM"), "Anguila 8 AM")
