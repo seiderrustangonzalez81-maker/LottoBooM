@@ -99,6 +99,10 @@ class ResultAliasTests(unittest.TestCase):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         expected = {
             "Anguilla 8AM": "Anguila 8 AM",
+            "Anguilla 10PM": "Anguila 10 PM",
+            "King Lottery Día": "King Lottery 12:30 PM",
+            "King Lottery Noche": "King Lottery 7:30 PM",
+            "Loteka 7:50 PM": "Loteka 7:55 PM",
             "Haiti Bolet 9:30 AM": "Haití 1",
             "Haiti Bolet 10:30 AM": "Haití 2",
             "Haiti Bolet 11:30 AM": "Haití 3",
@@ -138,7 +142,7 @@ class ResultAliasTests(unittest.TestCase):
         aliases = {normalize(key): value for key, value in load_aliases().items()}
         catalog = load_catalog_names()
         sources = [
-            "Anguilla 8AM", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
+            "Anguilla 8AM", "Anguilla 10PM", "King Lottery Día", "King Lottery Noche", "Haiti Bolet 9:30 AM", "Haiti Bolet 10:30 AM",
             "Haiti Bolet 11:30 AM", "Haiti Bolet 5:30 PM", "Haiti Bolet 6:30 PM",
             "Haiti Bolet 7:30 PM", "El Quemaito Mayor", "El Quinielón Día",
             "La Primera", "La Suerte", "Real", "Texas 10:12 PM", "Texas 11 AM",
@@ -156,11 +160,41 @@ class ResultAliasTests(unittest.TestCase):
 
 
 
+class LotekaOfficialScheduleTests(unittest.TestCase):
+
+    def test_catalog_seed_uses_verified_755_pm_in_both_seasons(self):
+        seed = ROOT / "cargar_sorteos.py"
+        source = seed.read_text(encoding="utf-8")
+        start = source.index('"nombre": "Loteka 7:55 PM"')
+        end = source.index('{"nombre": "Nacional"', start)
+        draw = source[start:end]
+        self.assertEqual(draw.count('"19:55"'), 14)
+        self.assertNotIn('"19:50"', draw)
+
+    def test_old_label_maps_to_official_catalog_name(self):
+        aliases = {normalize(key): value for key, value in load_aliases().items()}
+        self.assertEqual(
+            aliases[normalize("Loteka 7:50 PM")],
+            "Loteka 7:55 PM",
+        )
+
+    def test_migration_preserves_identity_and_rejects_duplicate_catalog_rows(self):
+        migration = (
+            ROOT / "sorteos" / "migrations"
+            / "0006_correct_loteka_draw_schedule.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('old and new and old.pk != new.pk', migration)
+        self.assertIn('draw.nombre = "Loteka 7:55 PM"', migration)
+        self.assertIn('_schedule("19:55")', migration)
+
+
 class ImporterSourceRoutingTests(unittest.TestCase):
 
     def test_all_new_official_sources_are_in_the_pick_importer_allowlist(self):
         sources = set(load_constant("FUENTES_OFICIALES_PICK"))
         self.assertTrue({
+            "king_lottery_official",
+            "georgia_lottery_official",
             "florida_lottery_official",
             "texas_lottery_official",
             "nj_lottery_official",
@@ -168,10 +202,20 @@ class ImporterSourceRoutingTests(unittest.TestCase):
             "ny_state_gaming_commission",
         }.issubset(sources))
 
+    def test_anguilla_official_source_uses_traditional_allowlist(self):
+        traditional = set(load_constant("FUENTES_OFICIALES_TRADICIONAL"))
+        source = IMPORTER.read_text(encoding="utf-8")
+        self.assertEqual(traditional, {"anguilla_lottery_official"})
+        self.assertNotIn("anguilla_lottery_official", set(load_constant("FUENTES_OFICIALES_PICK")))
+        self.assertIn(
+            "FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL",
+            source,
+        )
+
     def test_unknown_sources_cannot_fall_through_to_enloteria_parser(self):
         source = IMPORTER.read_text(encoding="utf-8")
         self.assertIn(
-            'if fuente not in FUENTES_OFICIALES_PICK:',
+            'if fuente not in FUENTES_OFICIALES:',
             source,
         )
         self.assertNotIn('elif fuente == "enloteria":', source)
@@ -205,6 +249,20 @@ class ImporterScheduleTests(unittest.TestCase):
         self.assertTrue(self.sorteo_corre_hoy(sorteo, "lunes", "verano"))
         self.assertFalse(self.sorteo_corre_hoy(sorteo, "martes", "verano"))
         self.assertFalse(self.sorteo_corre_hoy(sorteo, "lunes", "primavera"))
+
+
+class TraditionalResultPayloadTests(unittest.TestCase):
+
+    def setUp(self):
+        self.validar = load_function("validar_numeros_tradicionales")
+
+    def test_accepts_three_two_digit_positions(self):
+        self.assertEqual(self.validar("01", "02", "03"), (True, ""))
+
+    def test_rejects_missing_or_malformed_positions(self):
+        self.assertFalse(self.validar("01", "02", "")[0])
+        self.assertFalse(self.validar("1", "02", "03")[0])
+        self.assertFalse(self.validar("01", "0A", "03")[0])
 
 
 class OfficialResultPayloadTests(unittest.TestCase):
