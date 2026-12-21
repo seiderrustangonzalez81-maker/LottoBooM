@@ -1519,7 +1519,7 @@ def verificar_recarga_duplicada(emisor, receptor, forma_pago, monto, segundos=60
         forma_pago=forma_pago,
         estado='pagada',
         monto_abonado=monto,
-        creado_en__gte=limite,
+        fecha_solicitud__gte=limite,
     ).exists()
 
 
