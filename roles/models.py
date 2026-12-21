@@ -1325,6 +1325,7 @@ class SolicitudRecarga(models.Model):
                     usuario=cliente,
                     forma_pago=solicitud.forma_pago,
                     sorteo__isnull=True,
+                    asignado_por=solicitud.gestor,
                 ).order_by('id')
             )
             if len(fondos) > 1:
