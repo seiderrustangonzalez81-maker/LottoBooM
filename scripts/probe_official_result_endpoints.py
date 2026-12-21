@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from urllib.parse import parse_qsl, parse_qs, urlsplit
 
 from playwright.async_api import async_playwright
@@ -22,8 +23,17 @@ def safe_url(raw):
     params = parse_qs(parsed.query)
     safe_parts = []
     for key in keys:
-        if key == "r_tipo" and params.get(key):
-            safe_parts.append(f"r_tipo={params[key][0]}")
+        if key in ("r_tipo", "keys") and params.get(key):
+            value = params[key][0]
+            safe_value = (
+                len(value) <= 120
+                and re.fullmatch(r"[A-Za-z0-9,_-]+", value)
+                and not any(word in value.lower() for word in (
+                    "token", "email", "phone", "password", "secret", "cookie",
+                    "session", "authorization", "user",
+                ))
+            )
+            safe_parts.append(f"{key}={value}" if safe_value else key)
         else:
             safe_parts.append(key)
     query = ("?keys=" + ",".join(safe_parts)) if safe_parts else ""
