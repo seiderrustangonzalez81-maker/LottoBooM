@@ -70,6 +70,9 @@ async def inspect_site(browser, name, url):
             print(f"RESPONSE {response.status} {content_type} {safe_url(response.url)}")
         host = urlsplit(response.url).netloc.lower()
         official_api = (
+            host == "gas-v2.p1.awc.lotteryservices.net"
+            and urlsplit(response.url).path == "/api/v2/draw-games/draws"
+        ) or (
             host == "api-prod.haitibolet.net"
             or host == "lotedom.com" and "/api/" in urlsplit(response.url).path
             or host == "www.leidsa.com" and "/api/" in urlsplit(response.url).path
