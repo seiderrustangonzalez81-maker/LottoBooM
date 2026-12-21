@@ -205,12 +205,13 @@ class ImporterSourceRoutingTests(unittest.TestCase):
     def test_official_traditional_sources_use_their_own_allowlist(self):
         traditional = set(load_constant("FUENTES_OFICIALES_TRADICIONAL"))
         source = IMPORTER.read_text(encoding="utf-8")
-        self.assertEqual(traditional, {"anguilla_lottery_official", "haiti_bolet_official", "lotedom_official"})
+        self.assertEqual(traditional, {"anguilla_lottery_official", "haiti_bolet_official"})
         self.assertNotIn("anguilla_lottery_official", set(load_constant("FUENTES_OFICIALES_PICK")))
         self.assertIn(
             "FUENTES_OFICIALES = FUENTES_OFICIALES_PICK + FUENTES_OFICIALES_TRADICIONAL",
             source,
         )
+        self.assertNotIn("lotedom_official", source)
 
     def test_unknown_sources_cannot_fall_through_to_enloteria_parser(self):
         source = IMPORTER.read_text(encoding="utf-8")
