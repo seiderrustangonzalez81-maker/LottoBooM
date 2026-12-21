@@ -806,7 +806,7 @@ def scrape_haiti_bolet_oficial(page, fecha_esperada):
     """Consulta el endpoint JSON que utiliza el sitio oficial de Haiti Bolet."""
     url = "https://api-prod.haitibolet.net/haiti-bolet/lastResult"
     try:
-        response = page.request.get(
+        response = page.context.request.get(
             url,
             headers={"Referer": "https://www.haitibolet.net/ht"},
             timeout=20000,
@@ -871,7 +871,7 @@ def scrape_lotedom_oficial(page, fecha_esperada):
     """Consulta el JSON de presentación publicado por el operador Lotedom."""
     url = "https://lotedom.com/api/v1/presentacion?keys=r_tipo=lotedom"
     try:
-        response = page.request.get(
+        response = page.context.request.get(
             url,
             headers={"Referer": "https://lotedom.com/"},
             timeout=20000,
