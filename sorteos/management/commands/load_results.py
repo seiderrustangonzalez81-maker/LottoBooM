@@ -42,6 +42,7 @@ MAPEO_NOMBRES = {
     "New York 2:30 PM": "New York 2:30 PM", "New York 10:30 PM": "New York 10:30 PM",
     "New Jersey 12:50 PM": "New Jersey 12:50 PM", "New Jersey 10:57 PM": "New Jersey 10:50 PM",
     "New Jersey 10:50 PM": "New Jersey 10:50 PM",
+    "Georgia 12:29 PM": "Georgia 12:30 PM",
     "Georgia 12:30 PM": "Georgia 12:30 PM",
     "Georgia 6:59 PM": "Georgia 7 PM",                    # ⬅️ BUG B CORREGIDO (Evening)
     "Georgia 11:34 PM": "Georgia 11:40 PM",               # ⬅️ BUG A CORREGIDO (Night)
@@ -61,6 +62,7 @@ MAPEO_NOMBRES = {
 
 # Lista cerrada de fuentes oficiales autorizadas para escribir resultados y calcular premios.
 FUENTES_OFICIALES_PICK = (
+    "georgia_lottery_official",
     "florida_lottery_official",
     "texas_lottery_official",
     "nj_lottery_official",
