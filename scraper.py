@@ -725,9 +725,9 @@ def extraer_resultados_georgia_html(html, cantidad):
     soup = BeautifulSoup(html, "html.parser")
     texto = soup.get_text(" ", strip=True)
     patron = re.compile(
-        rf"\\b(Midday|Evening|Night)\\s*"
-        rf"\\((\\d{{1,2}}/\\d{{1,2}}/\\d{{4}})\\)\\s*"
-        rf"((?:\\d\\s+){{{cantidad - 1}}}\\d)\\b"
+        rf"\b(Midday|Evening|Night)\s*"
+        rf"\((\d{{1,2}}/\d{{1,2}}/\d{{4}})\)\s*"
+        rf"((?:\d\s+){{{cantidad - 1}}}\d)\b"
     )
     resultados = {}
     for etiqueta, fecha_raw, numeros_raw in patron.findall(texto):
@@ -735,7 +735,7 @@ def extraer_resultados_georgia_html(html, cantidad):
             fecha_local = datetime.strptime(fecha_raw, "%m/%d/%Y").strftime("%Y-%m-%d")
         except ValueError:
             continue
-        numeros = "".join(re.findall(r"\\d", numeros_raw))
+        numeros = "".join(re.findall(r"\d", numeros_raw))
         if len(numeros) == cantidad:
             resultados[etiqueta] = {"fecha_local": fecha_local, "numeros": numeros}
     return resultados
