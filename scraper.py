@@ -754,21 +754,21 @@ def extraer_resultados_king_html(html, fecha_esperada):
         "septiembre": 9, "setiembre": 9, "octubre": 10,
         "noviembre": 11, "diciembre": 12,
     }
+    seccion = re.search(r"SXM\s+Pick\s+3\s*&\s*Pick\s+4", texto, re.IGNORECASE)
+    if not seccion:
+        return []
+
+    contenido = texto[seccion.end():seccion.end() + 1400]
     resultados = []
     turnos = (
         ("Medio día", "King Lottery Día"),
         ("Noche", "King Lottery Noche"),
     )
     for etiqueta, nombre_sorteo in turnos:
-        patron = re.compile(
-            r"SXM\s+Pick\s+3\s*&\s*Pick\s+4\s+"
-            + re.escape(etiqueta),
-            re.IGNORECASE,
-        )
-        heading = patron.search(texto)
-        if not heading:
+        turno_match = re.search(r"\b" + re.escape(etiqueta) + r"\b", contenido, re.IGNORECASE)
+        if not turno_match:
             continue
-        bloque = texto[heading.start():heading.start() + 500]
+        bloque = contenido[turno_match.start():turno_match.start() + 420]
         fecha_match = re.search(
             r"\b(\d{1,2})\s+"
             r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
