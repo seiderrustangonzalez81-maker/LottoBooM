@@ -744,6 +744,82 @@ def extraer_resultados_georgia_html(html, cantidad):
     return resultados
 
 
+def extraer_resultados_king_html(html, fecha_esperada):
+    """Lee Pick 3/Pick 4 de los dos sorteos King desde la web del operador."""
+    soup = BeautifulSoup(html, "html.parser")
+    texto = soup.get_text(" ", strip=True)
+    meses = {
+        "enero": 1, "febrero": 2, "marzo": 3, "abril": 4,
+        "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+        "septiembre": 9, "setiembre": 9, "octubre": 10,
+        "noviembre": 11, "diciembre": 12,
+    }
+    resultados = []
+    turnos = (
+        ("Medio día", "King Lottery Día"),
+        ("Noche", "King Lottery Noche"),
+    )
+    for etiqueta, nombre_sorteo in turnos:
+        patron = re.compile(
+            r"SXM\\s+Pick\\s+3\\s*&\\s*Pick\\s+4\\s+"
+            + re.escape(etiqueta),
+            re.IGNORECASE,
+        )
+        heading = patron.search(texto)
+        if not heading:
+            continue
+        bloque = texto[heading.start():heading.start() + 500]
+        fecha_match = re.search(
+            r"\\b(\\d{1,2})\\s+"
+            r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
+            r"septiembre|setiembre|octubre|noviembre|diciembre)\\s+"
+            r"(\\d{4})\\b",
+            bloque,
+            re.IGNORECASE,
+        )
+        pick3_match = re.search(r"\\b(\\d{3})\\s+Pick\\s+3\\b", bloque, re.IGNORECASE)
+        pick4_match = re.search(r"\\b(\\d{4})\\s+Pick\\s+4\\b", bloque, re.IGNORECASE)
+        if not fecha_match or not pick3_match or not pick4_match:
+            continue
+        dia, mes, anio = fecha_match.groups()
+        fecha_local = f"{int(anio):04d}-{meses[mes.casefold()]:02d}-{int(dia):02d}"
+        # No aceptar históricos ni resultados atrasados como si fueran de hoy.
+        if fecha_local != fecha_esperada:
+            print(
+                f"  ⏭️ King Lottery {etiqueta}: web oficial publicó "
+                f"{fecha_local}; se esperaba {fecha_esperada}."
+            )
+            continue
+        resultados.append({
+            "sorteo_nombre": nombre_sorteo,
+            "fecha": fecha_local,
+            "fuente": "king_lottery_official",
+            "pick2": "",
+            "pick3": pick3_match.group(1),
+            "pick4": pick4_match.group(1),
+            "pick5": "",
+            "fijo": "",
+            "corrido_1": "",
+            "corrido_2": "",
+        })
+    return resultados
+
+
+def scrape_king_lottery_oficial(page, fecha_esperada):
+    """Consulta solo la web del operador King Lottery y exige fecha vigente."""
+    print("Extrayendo King Lottery desde su sitio oficial...")
+    try:
+        page.goto(
+            "https://www.kinglotterysxm.com/",
+            wait_until="domcontentloaded",
+            timeout=45000,
+        )
+        return extraer_resultados_king_html(page.content(), fecha_esperada)
+    except Exception as error:
+        print(f"  ❌ King Lottery oficial: {error}")
+        return []
+
+
 def scrape_georgia_oficial(page):
     """Combina Cash 3 y Cash 4 desde galottery.com; no usa LotteryUSA."""
     print("Extrayendo Georgia Lottery oficial (Cash 3 y Cash 4)...")
@@ -1020,6 +1096,13 @@ def main():
         )
         page = context.new_page()
         page.set_default_timeout(60000)
+
+        try:
+            king = scrape_king_lottery_oficial(page, dia_operativo)
+            print(f"  → {len(king)} sorteos de King Lottery oficial")
+            todos_nuevos.extend(king)
+        except Exception as e:
+            print(f"Error King Lottery oficial: {e}")
 
         try:
             georgia = scrape_georgia_oficial(page)
