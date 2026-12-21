@@ -161,6 +161,7 @@ class ImporterSourceRoutingTests(unittest.TestCase):
     def test_all_new_official_sources_are_in_the_pick_importer_allowlist(self):
         sources = set(load_constant("FUENTES_OFICIALES_PICK"))
         self.assertTrue({
+            "georgia_lottery_official",
             "florida_lottery_official",
             "texas_lottery_official",
             "nj_lottery_official",
