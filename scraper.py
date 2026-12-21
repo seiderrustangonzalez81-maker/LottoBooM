@@ -744,6 +744,149 @@ def extraer_resultados_georgia_html(html, cantidad):
     return resultados
 
 
+def extraer_resultado_haiti_api(payload, fecha_esperada):
+    """Valida el último resultado tradicional publicado por el API de Haiti Bolet."""
+    if not isinstance(payload, dict) or payload.get("statusCode") != 200:
+        return []
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return []
+
+    fecha_raw = str(data.get("date") or "").strip()
+    fecha = fecha_raw[:10]
+    if fecha != fecha_esperada:
+        return []
+
+    nombre = str(data.get("name_sorteo") or "").upper()
+    hora_match = re.search(r"(\d{1,2}:\d{2})", nombre)
+    if not hora_match:
+        return []
+    hora = hora_match.group(1)
+    try:
+        hh, mm = hora.split(":")
+        hora = f"{int(hh):02d}:{mm}"
+    except (TypeError, ValueError):
+        return []
+
+    sorteos = {
+        "09:30": "Haití 1",
+        "10:30": "Haití 2",
+        "11:30": "Haití 3",
+        "16:30": "Haití 4",
+        "17:30": "Haití 5",
+        "18:30": "Haití 6",
+    }
+    nombre_sorteo = sorteos.get(hora)
+    if not nombre_sorteo:
+        return []
+
+    ganadores = data.get("numeros_ganadores")
+    tradicional = ganadores.get("tradicional") if isinstance(ganadores, dict) else None
+    if not isinstance(tradicional, list) or len(tradicional) != 3:
+        return []
+    numeros = [str(value).strip() for value in tradicional]
+    if any(not value.isdigit() or len(value) != 2 for value in numeros):
+        return []
+
+    return [{
+        "sorteo_nombre": nombre_sorteo,
+        "fecha": fecha,
+        "fuente": "haiti_bolet_official",
+        "pick2": "",
+        "pick3": "",
+        "pick4": "",
+        "pick5": "",
+        "fijo": numeros[0],
+        "corrido_1": numeros[1],
+        "corrido_2": numeros[2],
+    }]
+
+
+def scrape_haiti_bolet_oficial(page, fecha_esperada):
+    """Consulta el endpoint JSON que utiliza el sitio oficial de Haiti Bolet."""
+    url = "https://api-prod.haitibolet.net/haiti-bolet/lastResult"
+    try:
+        response = page.request.get(
+            url,
+            headers={"Referer": "https://www.haitibolet.net/ht"},
+            timeout=20000,
+        )
+        if response.status != 200:
+            print(f"  ⏭️ Haiti Bolet API respondió HTTP {response.status}.")
+            return []
+        filas = extraer_resultado_haiti_api(response.json(), fecha_esperada)
+        print(f"  → {len(filas)} resultado(s) tradicional(es) de Haiti Bolet vigente(s)")
+        return filas
+    except Exception as error:
+        print(f"  ❌ Haiti Bolet oficial: {error}")
+        return []
+
+
+def extraer_resultados_lotedom_api(payload, fecha_esperada):
+    """Lee únicamente la Quiniela Lotedom de mediodía del día operativo."""
+    if not isinstance(payload, dict):
+        return []
+    registros = payload.get("presentacion_lotedom")
+    if not isinstance(registros, list):
+        return []
+
+    candidatos = []
+    for registro in registros:
+        if not isinstance(registro, dict):
+            continue
+        if str(registro.get("fecha") or "") != fecha_esperada:
+            continue
+        if str(registro.get("loteria_nombre") or "").strip().upper() != "LOTEDOM":
+            continue
+        if str(registro.get("juego_nombre") or "").strip().upper() != "QUINIELA":
+            continue
+        if str(registro.get("hora_sorteo") or "").strip() != "12:00:00":
+            continue
+        candidatos.append(registro)
+
+    # Si la respuesta no permite identificar una sola Quiniela de mediodía,
+    # no asignar un resultado ambiguo al único sorteo Lotedom del catálogo.
+    if len(candidatos) != 1:
+        return []
+    registro = candidatos[0]
+    numeros = re.findall(r"\d{2}", str(registro.get("resultado") or ""))
+    if len(numeros) != 3:
+        return []
+
+    return [{
+        "sorteo_nombre": "Lotedom",
+        "fecha": fecha_esperada,
+        "fuente": "lotedom_official",
+        "pick2": "",
+        "pick3": "",
+        "pick4": "",
+        "pick5": "",
+        "fijo": numeros[0],
+        "corrido_1": numeros[1],
+        "corrido_2": numeros[2],
+    }]
+
+
+def scrape_lotedom_oficial(page, fecha_esperada):
+    """Consulta el JSON de presentación publicado por el operador Lotedom."""
+    url = "https://lotedom.com/api/v1/presentacion?keys=r_tipo=lotedom"
+    try:
+        response = page.request.get(
+            url,
+            headers={"Referer": "https://lotedom.com/"},
+            timeout=20000,
+        )
+        if response.status != 200:
+            print(f"  ⏭️ Lotedom API respondió HTTP {response.status}.")
+            return []
+        filas = extraer_resultados_lotedom_api(response.json(), fecha_esperada)
+        print(f"  → {len(filas)} resultado(s) de Quiniela Lotedom de mediodía vigente(s)")
+        return filas
+    except Exception as error:
+        print(f"  ❌ Lotedom oficial: {error}")
+        return []
+
+
 def extraer_resultados_anguilla_html(html, fecha_esperada):
     """Lee la Quiniela horaria de Madroka Anguilla desde su web oficial."""
     soup = BeautifulSoup(html, "html.parser")
@@ -1183,6 +1326,18 @@ def main():
         )
         page = context.new_page()
         page.set_default_timeout(60000)
+
+        try:
+            haiti = scrape_haiti_bolet_oficial(page, dia_operativo)
+            todos_nuevos.extend(haiti)
+        except Exception as e:
+            print(f"Error Haiti Bolet oficial: {e}")
+
+        try:
+            lotedom = scrape_lotedom_oficial(page, dia_operativo)
+            todos_nuevos.extend(lotedom)
+        except Exception as e:
+            print(f"Error Lotedom oficial: {e}")
 
         try:
             anguilla = scrape_anguilla_oficial(page, dia_operativo)
