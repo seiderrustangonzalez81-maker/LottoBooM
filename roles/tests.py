@@ -284,7 +284,7 @@ class RechargeAtomicityTests(TestCase):
         self.gestor = User.objects.create_user("banco_recarga_test", password="test")
         Rol.objects.create(usuario=self.gestor, tipo="banco", activo=True)
         self.cliente = User.objects.create_user("cliente_recarga_test", password="test")
-        self.forma_pago = FormaPago.objects.create(nombre="FP recarga test", activo=True)
+        self.forma_pago = FormaPago.objects.create(id=1000, nombre="FP recarga test", activo=True)
         self.via = ViaPago.objects.create(
             gestor=self.gestor,
             forma_pago=self.forma_pago,
@@ -443,7 +443,7 @@ class RechargeAtomicityTests(TestCase):
     def test_formas_de_pago_se_filtran_por_vias_activas_del_gestor(self):
         from pagos.utils import get_formas_pago_activas
 
-        otra_forma = FormaPago.objects.create(nombre="FP no asignada", activo=True)
+        otra_forma = FormaPago.objects.create(id=1001, nombre="FP no asignada", activo=True)
         vias_gestor = get_formas_pago_activas(self.gestor)
         self.assertEqual(list(vias_gestor), [self.forma_pago])
         otro_gestor = User.objects.create_user("sin_vias_recarga", password="test")
