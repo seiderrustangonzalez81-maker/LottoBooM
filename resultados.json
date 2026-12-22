@@ -48,5 +48,17 @@
     ],
     "fecha": "2026-12-22",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Tennessee 10:20 AM",
+    "fecha": "2026-12-22",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "375",
+    "pick4": "7296",
+    "pick5": "",
+    "fijo": "75",
+    "corrido_1": "72",
+    "corrido_2": "96"
   }
 ]
