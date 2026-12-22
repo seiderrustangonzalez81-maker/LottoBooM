@@ -160,5 +160,17 @@
     ],
     "fecha": "2026-12-22",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Georgia 12:30 PM",
+    "fecha": "2026-12-22",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "425",
+    "pick4": "2452",
+    "pick5": "",
+    "fijo": "25",
+    "corrido_1": "24",
+    "corrido_2": "52"
   }
 ]
