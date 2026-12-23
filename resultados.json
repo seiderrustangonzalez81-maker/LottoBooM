@@ -498,5 +498,15 @@
     "fijo": "62",
     "corrido_1": "33",
     "corrido_2": "33"
+  },
+  {
+    "sorteo_nombre": "New York Noche",
+    "numeros": [
+      "17",
+      "51",
+      "70"
+    ],
+    "fecha": "2026-12-22",
+    "fuente": "enloteria"
   }
 ]
