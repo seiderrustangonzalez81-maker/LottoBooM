@@ -8,6 +8,13 @@ CUB = ZoneInfo("America/Havana")
 _OVERRIDE_UTC4_DESDE = date(2026, 11, 1)
 _OVERRIDE_UTC4_HASTA = date(2027, 11, 7)
 
+_DIAS_SEMANA_ES = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+
+
+def nombre_dia_semana_es(fecha):
+    """Nombre español del día usando weekday(), sin depender del locale del runtime."""
+    return _DIAS_SEMANA_ES[fecha.weekday()]
+
 
 def es_verano_cuba(fecha=None):
     """
