@@ -55,10 +55,20 @@
     "fuente": "lotteryusa",
     "pick2": "",
     "pick3": "461",
-    "pick4": "",
+    "pick4": "6659",
     "pick5": "",
     "fijo": "61",
-    "corrido_1": "",
-    "corrido_2": ""
+    "corrido_1": "66",
+    "corrido_2": "59"
+  },
+  {
+    "sorteo_nombre": "Haiti Bolet 10:30 AM",
+    "numeros": [
+      "72",
+      "46",
+      "39"
+    ],
+    "fecha": "2026-12-23",
+    "fuente": "enloteria"
   }
 ]
