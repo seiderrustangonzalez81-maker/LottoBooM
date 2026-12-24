@@ -292,5 +292,25 @@
     ],
     "fecha": "2026-12-24",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 6PM",
+    "numeros": [
+      "10",
+      "98",
+      "71"
+    ],
+    "fecha": "2026-12-24",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte 6PM",
+    "numeros": [
+      "27",
+      "61",
+      "75"
+    ],
+    "fecha": "2026-12-24",
+    "fuente": "enloteria"
   }
 ]
