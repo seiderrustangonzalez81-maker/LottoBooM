@@ -476,5 +476,15 @@
     ],
     "fecha": "2026-12-23",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 10PM",
+    "numeros": [
+      "45",
+      "70",
+      "99"
+    ],
+    "fecha": "2026-12-23",
+    "fuente": "enloteria"
   }
 ]
