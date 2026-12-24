@@ -486,5 +486,17 @@
     ],
     "fecha": "2026-12-23",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Florida 9:45 PM",
+    "fecha": "2026-12-23",
+    "fuente": "lotteryusa",
+    "pick2": "42",
+    "pick3": "863",
+    "pick4": "",
+    "pick5": "82214",
+    "fijo": "63",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
