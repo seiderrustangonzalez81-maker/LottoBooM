@@ -250,5 +250,17 @@
     ],
     "fecha": "2026-12-24",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "New York 2:30 PM",
+    "fecha": "2026-12-24",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "462",
+    "pick4": "4398",
+    "pick5": "",
+    "fijo": "62",
+    "corrido_1": "43",
+    "corrido_2": "98"
   }
 ]
