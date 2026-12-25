@@ -10,5 +10,35 @@
     "fijo": "15",
     "corrido_1": "33",
     "corrido_2": "32"
+  },
+  {
+    "sorteo_nombre": "La Primera",
+    "numeros": [
+      "30",
+      "55",
+      "17"
+    ],
+    "fecha": "2026-12-25",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom",
+    "numeros": [
+      "59",
+      "02",
+      "32"
+    ],
+    "fecha": "2026-12-25",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "56",
+      "46",
+      "96"
+    ],
+    "fecha": "2026-12-25",
+    "fuente": "enloteria"
   }
 ]
