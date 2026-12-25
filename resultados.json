@@ -86,5 +86,17 @@
     "fijo": "15",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Florida 1:35 PM",
+    "fecha": "2026-12-25",
+    "fuente": "lotteryusa",
+    "pick2": "43",
+    "pick3": "953",
+    "pick4": "5401",
+    "pick5": "22645",
+    "fijo": "53",
+    "corrido_1": "54",
+    "corrido_2": "01"
   }
 ]
