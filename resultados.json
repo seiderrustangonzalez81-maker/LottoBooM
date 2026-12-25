@@ -98,5 +98,17 @@
     "fijo": "53",
     "corrido_1": "54",
     "corrido_2": "01"
+  },
+  {
+    "sorteo_nombre": "New York 2:30 PM",
+    "fecha": "2026-12-25",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "162",
+    "pick4": "0276",
+    "pick5": "",
+    "fijo": "62",
+    "corrido_1": "02",
+    "corrido_2": "76"
   }
 ]
