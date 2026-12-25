@@ -40,5 +40,15 @@
     ],
     "fecha": "2026-12-25",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real",
+    "numeros": [
+      "34",
+      "87",
+      "03"
+    ],
+    "fecha": "2026-12-25",
+    "fuente": "enloteria"
   }
 ]
