@@ -2313,9 +2313,12 @@ def solicitar(request, tipo):
 
     if tipo in ['recarga', 'cobro']:
         for gestor in gestores:
+            direcciones = ['recibir', 'ambos'] if tipo == 'recarga' else ['enviar', 'ambos']
             vias_pago = ViaPago.objects.filter(
                 gestor=gestor,
-                activo=True
+                activo=True,
+                direccion__in=direcciones,
+                forma_pago__activo=True,
             ).exclude(
                 forma_pago__in=[2, 6]
             ).order_by('forma_pago__nombre')
@@ -2344,10 +2347,9 @@ def solicitar(request, tipo):
         monto_str = request.POST.get('monto')
         mensaje = request.POST.get('mensaje', '')
 
-        try:
-            gestor = User.objects.get(id=gestor_id, is_active=True)
-        except User.DoesNotExist:
-            messages.error(request, "Gestor no encontrado.")
+        gestor = gestores.filter(id=gestor_id).first()
+        if not gestor:
+            messages.error(request, "Gestor no válido o no disponible para esta operación.")
             return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
 
         try:
@@ -2369,30 +2371,66 @@ def solicitar(request, tipo):
                 messages.error(request, "No se puede procesar con esta forma de pago.")
                 return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
 
-            solicitud = SolicitudRecarga.objects.create(
-                cliente=user,
+            via_disponible = ViaPago.objects.filter(
                 gestor=gestor,
                 forma_pago=forma_pago,
-                monto=monto,
-                estado='pendiente',
-                mensaje_cliente=mensaje,
-                creado_por=user
-            )
-            crear_notificacion(
-                usuario=gestor,
-                tipo='recarga',
-                mensaje=f"📩 {user.username} ha solicitado una recarga de ${monto} en {forma_pago.nombre}.",
-                datos={
-                    'solicitud_id': solicitud.id,
-                    'cliente': user.username,
-                    'cliente_id': user.id,
-                    'monto': float(monto),
-                    'forma_pago': forma_pago.nombre,
-                    'url_detalle': '/roles/gestionar-solicitudes/'
-                },
-                prioridad='alta',
-                categoria='financiera'
-            )
+                activo=True,
+                direccion__in=['recibir', 'ambos'],
+            ).exists()
+            if not via_disponible:
+                messages.error(request, "Ese gestor no tiene una vía activa para recibir esta forma de pago.")
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+
+            from datetime import timedelta
+            try:
+                with transaction.atomic():
+                    User.objects.select_for_update().get(pk=user.pk)
+                    limite = timezone.now() - timedelta(seconds=60)
+                    duplicada = SolicitudRecarga.objects.filter(
+                        cliente=user,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=monto,
+                        estado__in=['pendiente', 'aceptada'],
+                        fecha_solicitud__gte=limite,
+                    ).exists()
+                    if duplicada:
+                        raise ValueError("Ya existe una solicitud idéntica reciente para ese gestor y forma de pago.")
+                    solicitud = SolicitudRecarga.objects.create(
+                        cliente=user,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=monto,
+                        estado='pendiente',
+                        mensaje_cliente=mensaje,
+                        creado_por=user
+                    )
+            except ValueError as error:
+                messages.error(request, str(error))
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+            except Exception:
+                logger.exception("Error creando solicitud de recarga cliente_id=%s gestor_id=%s", user.id, gestor.id)
+                messages.error(request, "No se pudo registrar la solicitud de recarga.")
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+
+            try:
+                crear_notificacion(
+                    usuario=gestor,
+                    tipo='recarga',
+                    mensaje=f"📩 {user.username} ha solicitado una recarga de ${monto} en {forma_pago.nombre}.",
+                    datos={
+                        'solicitud_id': solicitud.id,
+                        'cliente': user.username,
+                        'cliente_id': user.id,
+                        'monto': float(monto),
+                        'forma_pago': forma_pago.nombre,
+                        'url_detalle': '/roles/gestionar-solicitudes/'
+                    },
+                    prioridad='alta',
+                    categoria='financiera'
+                )
+            except Exception:
+                logger.exception("No se pudo notificar solicitud de recarga id=%s", solicitud.id)
             messages.success(request, f"✅ Solicitud de recarga de ${monto} enviada a {gestor.username}.")
 
         elif tipo == 'cobro':
@@ -2406,7 +2444,22 @@ def solicitar(request, tipo):
                 messages.error(request, "No se puede procesar con esta forma de pago.")
                 return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
 
-            fondos_cliente = Fondo.objects.filter(usuario=user, forma_pago=forma_pago, activo=True)
+            via_disponible = ViaPago.objects.filter(
+                gestor=gestor,
+                forma_pago=forma_pago,
+                activo=True,
+                direccion__in=['enviar', 'ambos'],
+            ).exists()
+            if not via_disponible:
+                messages.error(request, "Ese gestor no tiene una vía activa para enviar esta forma de pago.")
+                return redirect(f"{reverse('roles:solicitar', args=[tipo])}")
+            fondos_cliente = Fondo.objects.filter(
+                usuario=user,
+                forma_pago=forma_pago,
+                asignado_por=gestor,
+                activo=True,
+                sorteo__isnull=True,
+            )
             total_fondos = sum(f.monto for f in fondos_cliente)
             if total_fondos < monto:
                 messages.error(request, f"No tienes suficiente saldo en {forma_pago.nombre} para cobrar.")
@@ -2832,16 +2885,18 @@ def responder_solicitud(request, tipo, solicitud_id, accion=None):
                     messages.error(request, "Monto inválido.")
                     return redirect(request.path)
 
-                success, msg = solicitud.pagar(monto)
-
-                if success:
-                    from .utils import verificar_postpago_al_recibir_recarga
-                    descontado = verificar_postpago_al_recibir_recarga(
-                        solicitud.cliente, monto, solicitud.id,
-                        gestor=solicitud.gestor
+                try:
+                    success, msg = solicitud.pagar(monto)
+                except Exception:
+                    logger.exception(
+                        "Error aplicando solicitud de recarga id=%s gestor_id=%s",
+                        solicitud.id,
+                        request.user.id,
                     )
-                    if descontado > 0:
-                        messages.info(request, f"💰 Se descontaron ${descontado:.2f} de postpagos pendientes del cliente.")
+                    success, msg = False, (
+                        "No se pudo completar la recarga. La operación se revirtió "
+                        "y no se acreditó saldo."
+                    )
 
             elif tipo == 'cobro':
                 success, msg = solicitud.pagar()
@@ -4507,7 +4562,14 @@ def asignar_rol_usuario(request):
 
 @login_required
 def recarga_directa(request):
-    # AUTO_APPLIED_POSTPAGO
+    from django.db import transaction
+    from django.db.models import Q
+    from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+    from django.urls import reverse
+    from django.utils import timezone
+    from pagos.utils import get_formas_pago_activas
+    from roles.utils import verificar_recarga_duplicada
+
     user = request.user
     es_superadmin = user.is_superuser or user.roles.filter(tipo='superadmin', activo=True).exists()
     es_banco = user.roles.filter(tipo='banco', activo=True).exists()
@@ -4516,132 +4578,201 @@ def recarga_directa(request):
         messages.error(request, "Sin permisos para recargar.")
         return redirect('publico:home')
 
+    formas_pago = get_formas_pago_activas(user)
     usuario_preseleccionado_id = request.GET.get('usuario_id', '').strip()
-    fp_preseleccionada_id      = request.GET.get('forma_pago_id', '').strip()
-    volver                     = request.GET.get('volver', '').strip()
+    fp_preseleccionada_id = request.GET.get('forma_pago_id', '').strip()
+    volver = request.GET.get('volver', '').strip()
 
     usuario_preseleccionado = None
     fp_preseleccionada = None
     if usuario_preseleccionado_id.isdigit():
-        usuario_preseleccionado = User.objects.filter(id=int(usuario_preseleccionado_id), is_active=True).first()
+        usuario_preseleccionado = User.objects.filter(
+            id=int(usuario_preseleccionado_id), is_active=True
+        ).first()
     if fp_preseleccionada_id.isdigit():
-        fp_preseleccionada = FormaPago.objects.filter(id=int(fp_preseleccionada_id), activo=True).first()
+        fp_preseleccionada = formas_pago.filter(
+            id=int(fp_preseleccionada_id)
+        ).first()
 
     if request.method == 'POST':
-        usuario_id    = request.POST.get('usuario_id', '').strip()
-        monto_str     = request.POST.get('monto', '').strip()
+        usuario_id = request.POST.get('usuario_id', '').strip()
+        monto_str = request.POST.get('monto', '').strip()
         forma_pago_id = request.POST.get('forma_pago', '').strip()
-        tipo_mov      = request.POST.get('tipo_movimiento', 'recarga').strip().lower()
+        tipo_mov = request.POST.get('tipo_movimiento', 'recarga').strip().lower()
 
         if tipo_mov not in ('recarga', 'postpago', 'ajuste'):
-            messages.error(request, "Tipo invalido.")
+            messages.error(request, "Tipo inválido.")
             return redirect('roles:recarga_directa')
+        if tipo_mov == 'postpago':
+            messages.error(request, "Postpago manual deshabilitado (Fase 1).")
+            return redirect('roles:recarga_directa')
+
         try:
             usuario = User.objects.get(id=usuario_id, is_active=True)
-        except User.DoesNotExist:
-            messages.error(request, "Usuario no valido.")
+        except (User.DoesNotExist, ValueError, TypeError):
+            messages.error(request, "Usuario no válido.")
             return redirect('roles:recarga_directa')
+
+        es_cliente_registrado = (
+            Rol.objects.filter(usuario=usuario, tipo='cliente', activo=True).exists()
+            or not Rol.objects.filter(usuario=usuario, activo=True).exists()
+        )
+        if not es_cliente_registrado:
+            messages.error(request, "Solo puedes recargar cuentas de clientes.")
+            return redirect('roles:recarga_directa')
+
         try:
             monto = Decimal(monto_str)
-            if monto <= 0: raise ValueError()
+            if monto <= 0:
+                raise ValueError()
         except Exception:
-            messages.error(request, "Monto invalido.")
-            return redirect('roles:recarga_directa')
-        try:
-            forma_pago = FormaPago.objects.get(id=forma_pago_id, activo=True)
-        except Exception:
-            messages.error(request, "Forma de pago no valida.")
+            messages.error(request, "Monto inválido.")
             return redirect('roles:recarga_directa')
 
-        # FIX_ANTI_DUP_60S_ROLES (2026-10-18)
-        if tipo_mov == 'recarga':
-            from roles.utils import verificar_recarga_duplicada
-            if verificar_recarga_duplicada(user, usuario, forma_pago, monto, segundos=60):
-                messages.error(request, "⚠️ El sistema reconoció una entrada doble de recarga y solo procesó una. Debes esperar 1 minuto para realizar otra recarga idéntica.")
-                return redirect('roles:recarga_directa')
+        forma_pago = formas_pago.filter(id=forma_pago_id).first()
+        if not forma_pago:
+            messages.error(request, "La forma de pago no está activa o no está habilitada para recibir pagos.")
+            return redirect('roles:recarga_directa')
 
         if tipo_mov == 'ajuste':
-            signo  = (request.POST.get('signo') or 'sumar').strip().lower()
+            signo = (request.POST.get('signo') or 'sumar').strip().lower()
             motivo = (request.POST.get('motivo_ajuste') or '').strip()[:200]
             if signo not in ('sumar', 'restar'):
-                messages.error(request, "Signo invalido.")
+                messages.error(request, "Signo inválido.")
                 return redirect('roles:recarga_directa')
             if not motivo:
                 messages.error(request, "El motivo del ajuste es obligatorio.")
                 return redirect('roles:recarga_directa')
 
-            fondo_qs = Fondo.objects.select_for_update().filter(
-                usuario=usuario, forma_pago=forma_pago, activo=True)
-            if not es_superadmin:
-                fondo_qs = fondo_qs.filter(asignado_por=user)
+            try:
+                with transaction.atomic():
+                    cliente_locked = User.objects.select_for_update().get(pk=usuario.pk)
+                    fondos = list(
+                        Fondo.objects.select_for_update().filter(
+                            usuario=cliente_locked,
+                            forma_pago=forma_pago,
+                            sorteo__isnull=True,
+                            asignado_por=user,
+                        ).order_by('id')
+                    )
+                    if len(fondos) > 1:
+                        raise RuntimeError("Hay fondos duplicados para este cliente y gestor.")
+                    if not fondos:
+                        raise PermissionError("No tienes un fondo asignado para ajustar este cliente.")
+                    fondo = fondos[0]
+                    saldo_antes = fondo.monto or Decimal('0.00')
+                    delta = monto if signo == 'sumar' else -monto
+                    fondo.monto = saldo_antes + delta
+                    fondo.save(update_fields=['monto', 'actualizado_en'])
+                    MovimientoFondo.objects.create(
+                        emisor=user if signo == 'restar' else None,
+                        receptor=cliente_locked,
+                        forma_pago=forma_pago,
+                        monto=delta,
+                        tipo='ajuste',
+                        estado='confirmado',
+                        motivo=motivo,
+                        nota=("Ajuste +" if signo == 'sumar' else "Ajuste -") + " " + forma_pago.nombre + ": " + motivo,
+                        saldo_antes=saldo_antes,
+                        saldo_despues=fondo.monto,
+                        datos_transferencia={
+                            'ajuste_manual': True,
+                            'signo': signo,
+                            'gestor': user.username,
+                            'gestor_id': user.id,
+                        },
+                    )
+            except PermissionError as error:
+                messages.error(request, str(error))
+                return redirect('roles:recarga_directa')
+            except Exception:
+                logger.exception("Error aplicando ajuste financiero gestor_id=%s cliente_id=%s", user.id, usuario.id)
+                messages.error(request, "No se pudo aplicar el ajuste; la operación fue revertida.")
+                return redirect('roles:recarga_directa')
 
-            with transaction.atomic():
-                fondo = fondo_qs.first()
-                if not fondo:
-                    if not es_superadmin and not Fondo.objects.filter(
-                        usuario=usuario, asignado_por=user, activo=True).exists():
-                        messages.error(request, "Sin permiso para ajustar este cliente.")
-                        return redirect('roles:recarga_directa')
-                    fondo = Fondo.objects.create(
-                        usuario=usuario, forma_pago=forma_pago,
-                        asignado_por=user, monto=Decimal('0.00'), activo=True)
-
-                saldo_antes = fondo.monto or Decimal('0.00')
-                delta = monto if signo == 'sumar' else -monto
-                fondo.monto = saldo_antes + delta
-                fondo.save(update_fields=['monto', 'actualizado_en'])
-
-                MovimientoFondo.objects.create(
-                    emisor=user if signo == 'restar' else None,
-                    receptor=usuario, forma_pago=forma_pago,
-                    monto=delta, tipo='ajuste', estado='confirmado',
-                    motivo=motivo,
-                    nota=("Ajuste +" if signo == 'sumar' else "Ajuste -") + " " + forma_pago.nombre + ": " + motivo,
-                    saldo_antes=saldo_antes, saldo_despues=fondo.monto,
-                    datos_transferencia={'ajuste_manual': True, 'signo': signo,
-                                         'gestor': user.username, 'gestor_id': user.id}
+            try:
+                crear_notificacion(
+                    usuario=usuario,
+                    tipo='info',
+                    mensaje="Ajuste " + ("a favor" if signo == 'sumar' else "en contra") + " de $" + str(monto) + " en " + forma_pago.nombre + ". Motivo: " + motivo,
+                    datos={
+                        'monto': float(monto),
+                        'signo': signo,
+                        'forma_pago': forma_pago.nombre,
+                        'gestor': user.username,
+                        'saldo_antes': float(saldo_antes),
+                        'saldo_despues': float(fondo.monto),
+                        'motivo': motivo,
+                    },
+                    prioridad='alta',
+                    categoria='financiera',
                 )
-
-            crear_notificacion(
-                usuario=usuario, tipo='info',
-                mensaje="Ajuste " + ("a favor" if signo == 'sumar' else "en contra") + " de $" + str(monto) + " en " + forma_pago.nombre + ". Motivo: " + motivo,
-                datos={'monto': float(monto), 'signo': signo, 'forma_pago': forma_pago.nombre,
-                       'gestor': user.username, 'saldo_antes': float(saldo_antes),
-                       'saldo_despues': float(fondo.monto), 'motivo': motivo},
-                prioridad='alta', categoria='financiera')
+            except Exception:
+                logger.exception("No se pudo notificar ajuste financiero id=%s", fondo.id)
             messages.success(request, "Ajuste " + ("+" if signo == 'sumar' else "-") + "$" + str(monto) + " a " + usuario.username + ". Nuevo saldo: $" + str(fondo.monto))
             if volver == 'apostar':
                 return redirect(reverse('jugadas:apostar') + "?cliente_id=" + str(usuario.id))
             return redirect('roles:recarga_directa')
 
-        if tipo_mov == 'recarga':
-            solicitud = SolicitudRecarga.objects.create(
-                cliente=usuario, gestor=user, forma_pago=forma_pago, monto=monto,
-                estado='pagada', mensaje_cliente="Recarga directa por " + user.username,
-                creado_por=user)
-            from .utils import _aplicar_ingreso_a_fondo
-            monto_neto, descontado = _aplicar_ingreso_a_fondo(
-                cliente=usuario, gestor=user, forma_pago=forma_pago, monto=monto)
-            msg = user.username + " te recargo $" + str(monto) + " en " + forma_pago.nombre
-            if descontado > 0:
-                msg += ". Aplicado al postpago: $" + str(descontado) + ". Al fondo: $" + str(monto_neto)
-            crear_notificacion(usuario=usuario, tipo='info', mensaje=msg,
-                datos={'monto_bruto': float(monto), 'postpago_descontado': float(descontado),
-                       'monto_neto': float(monto_neto), 'forma_pago': forma_pago.nombre,
-                       'gestor': user.username},
-                prioridad='alta', categoria='financiera')
-            messages.success(request, "Recarga de $" + str(monto) + " a " + usuario.username)
-            if volver == 'apostar':
-                return redirect(reverse('jugadas:apostar') + "?cliente_id=" + str(usuario.id) + "&recarga_ok=1")
+        try:
+            with transaction.atomic():
+                cliente_locked = User.objects.select_for_update().get(pk=usuario.pk)
+                if verificar_recarga_duplicada(user, cliente_locked, forma_pago, monto, segundos=60):
+                    raise ValueError("El sistema detectó una recarga idéntica reciente; espera un minuto antes de repetirla.")
+
+                via = ViaPago.objects.filter(
+                    gestor=user,
+                    forma_pago=forma_pago,
+                    activo=True,
+                    direccion__in=['recibir', 'ambos'],
+                ).order_by('-es_por_defecto', 'id').first()
+                if not via and not es_superadmin:
+                    raise PermissionError("No tienes una vía activa para recibir esta forma de pago.")
+
+                solicitud = SolicitudRecarga.objects.create(
+                    cliente=cliente_locked,
+                    gestor=user,
+                    forma_pago=forma_pago,
+                    via_pago=via,
+                    monto=monto,
+                    estado='aceptada',
+                    fecha_respuesta=timezone.now(),
+                    mensaje_cliente="Recarga directa por " + user.username,
+                    creado_por=user,
+                )
+                success, msg = solicitud.pagar(monto)
+                if not success:
+                    raise RuntimeError(msg)
+        except ValueError as error:
+            messages.error(request, str(error))
+            return redirect('roles:recarga_directa')
+        except PermissionError as error:
+            messages.error(request, str(error))
+            return redirect('roles:recarga_directa')
+        except Exception:
+            logger.exception("Error en recarga directa gestor_id=%s cliente_id=%s", user.id, usuario.id)
+            messages.error(request, "No se pudo completar la recarga. La operación fue revertida y no se acreditó saldo.")
             return redirect('roles:recarga_directa')
 
-        messages.error(request, "Postpago manual deshabilitado (Fase 1).")
+        messages.success(request, msg)
+        if volver == 'apostar':
+            return redirect(reverse('jugadas:apostar') + "?cliente_id=" + str(usuario.id) + "&recarga_ok=1")
         return redirect('roles:recarga_directa')
 
     q = request.GET.get('q', '').strip()
-    usuarios = User.objects.filter(is_active=True).exclude(id=user.id).order_by('id')
+    usuarios = (
+        User.objects.filter(is_active=True)
+        .exclude(id=user.id)
+        .filter(Q(roles__tipo='cliente', roles__activo=True) | Q(roles__isnull=True))
+        .exclude(fondos__asignado_por=user)
+        .order_by('id')
+        .distinct()
+    )
     if q:
-        usuarios = usuarios.filter(Q(username__icontains=q) | Q(perfil__telefono__icontains=q)).distinct()
+        usuarios = usuarios.filter(
+            Q(username__icontains=q) | Q(perfil__telefono__icontains=q)
+        ).distinct()
+
     paginator = Paginator(usuarios, 20)
     page = request.GET.get('page')
     try:
@@ -4650,14 +4781,17 @@ def recarga_directa(request):
         usuarios_page = paginator.page(1)
     except EmptyPage:
         usuarios_page = paginator.page(paginator.num_pages)
-    from pagos.utils import get_formas_pago_activas
-    formas_pago = get_formas_pago_activas()
+
     return render(request, 'roles/recarga_directa.html', {
         'formas_pago': formas_pago,
-        'usuarios': usuarios_page, 'formas_pago': formas_pago, 'q': q,
-        'es_superadmin': es_superadmin, 'es_banco': es_banco, 'es_comercial': es_comercial,
+        'usuarios': usuarios_page,
+        'q': q,
+        'es_superadmin': es_superadmin,
+        'es_banco': es_banco,
+        'es_comercial': es_comercial,
         'usuario_preseleccionado_id': usuario_preseleccionado_id,
-        'fp_preseleccionada_id': fp_preseleccionada_id, 'volver': volver,
+        'fp_preseleccionada_id': fp_preseleccionada_id,
+        'volver': volver,
         'usuario_preseleccionado': usuario_preseleccionado,
         'fp_preseleccionada': fp_preseleccionada,
     })

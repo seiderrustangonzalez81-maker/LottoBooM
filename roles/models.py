@@ -1240,81 +1240,205 @@ class SolicitudRecarga(models.Model):
         return f"{self.cliente.username} → {self.gestor.username} (${self.monto}) - {self.get_estado_display()}"
 
     def aceptar(self, via_pago_id=None):
-        if self.estado != 'pendiente':
-            return False, "La solicitud ya no está pendiente."
-        if via_pago_id:
+        from django.db import transaction
+
+        with transaction.atomic():
+            solicitud = SolicitudRecarga.objects.select_for_update().get(pk=self.pk)
+            if solicitud.estado != 'pendiente':
+                return False, "La solicitud ya no está pendiente."
+            if not via_pago_id:
+                return False, "Debes seleccionar una vía de pago para recibir la recarga."
             try:
-                via = ViaPago.objects.get(id=via_pago_id, gestor=self.gestor, activo=True)
-                self.via_pago = via
+                via = ViaPago.objects.get(
+                    id=via_pago_id,
+                    gestor=solicitud.gestor,
+                    forma_pago=solicitud.forma_pago,
+                    activo=True,
+                    direccion__in=['recibir', 'ambos'],
+                )
             except ViaPago.DoesNotExist:
-                return False, "La vía de pago no existe o no pertenece al gestor."
-        self.estado = 'aceptada'
-        self.fecha_respuesta = timezone.now()
-        self.save()
-        _crear_notificacion(
-            usuario=self.cliente,
-            tipo='recarga',
-            mensaje=f"✅ Tu solicitud de recarga de ${self.monto} ha sido aceptada por {self.gestor.username}.",
-            datos={'solicitud_id': self.id, 'monto': float(self.monto), 'gestor': self.gestor.username, 'via_pago': self.via_pago.nombre if self.via_pago else None},
-            prioridad='alta',
-            categoria='financiera'
-        )
-        return True, "Solicitud aceptada."
+                return False, "La vía de pago no existe, no está activa o no pertenece a esta forma de pago."
+            if not solicitud.forma_pago.activo:
+                return False, "La forma de pago está inactiva."
+
+            solicitud.via_pago = via
+            solicitud.estado = 'aceptada'
+            solicitud.fecha_respuesta = timezone.now()
+            solicitud.save(update_fields=['via_pago', 'estado', 'fecha_respuesta'])
+            self.via_pago = via
+            self.estado = solicitud.estado
+            self.fecha_respuesta = solicitud.fecha_respuesta
+
+            try:
+                _crear_notificacion(
+                    usuario=solicitud.cliente,
+                    tipo='recarga',
+                    mensaje=f"Tu solicitud de recarga por {solicitud.monto} ha sido aceptada por {solicitud.gestor.username}.",
+                    datos={
+                        'solicitud_id': solicitud.id,
+                        'monto': float(solicitud.monto),
+                        'gestor': solicitud.gestor.username,
+                        'via_pago': via.nombre,
+                    },
+                    prioridad='alta',
+                    categoria='financiera',
+                )
+            except Exception:
+                pass
+            return True, "Solicitud aceptada."
 
     def pagar(self, monto_abonado=None):
-        if self.estado != 'aceptada':
-            return False, "La solicitud no está en estado aceptada."
-        monto = monto_abonado or self.monto
-        if monto > self.monto:
-            return False, f"El monto abonado (${monto}) excede el monto solicitado (${self.monto})."
-        fondo, created = Fondo.objects.get_or_create(
-            usuario=self.cliente,
-            forma_pago=self.forma_pago,
-            defaults={'monto': 0, 'activo': True, 'asignado_por': self.gestor}
-        )
-        fondo.monto += monto
-        fondo.save()
-        MovimientoFondo.objects.create(
-            emisor=self.gestor,
-            receptor=self.cliente,
-            forma_pago=self.forma_pago,
-            monto=monto,
-            tipo='recarga',
-            estado='confirmado',
-            datos_transferencia={'solicitud_id': self.id},
-            nota=f"Recarga por solicitud #{self.id}"
-        )
-        self.monto_abonado = monto
-        self.estado = 'pagada'
-        self.fecha_pago = timezone.now()
-        self.save()
-        _crear_notificacion(
-            usuario=self.cliente,
-            tipo='recarga',
-            mensaje=f"💰 Se ha abonado ${monto} a tu cuenta por recarga solicitada a {self.gestor.username}.",
-            datos={'solicitud_id': self.id, 'monto': float(monto), 'gestor': self.gestor.username},
-            prioridad='alta',
-            categoria='financiera'
-        )
-        return True, f"Pago de ${monto} registrado."
+        from decimal import Decimal
+        from django.db import transaction
+        from roles.utils import _aplicar_ingreso_a_fondo
+
+        with transaction.atomic():
+            solicitud = (
+                SolicitudRecarga.objects.select_for_update()
+                .select_related('cliente', 'gestor', 'forma_pago', 'via_pago')
+                .get(pk=self.pk)
+            )
+            if solicitud.estado != 'aceptada':
+                return False, "La solicitud no está en estado aceptada."
+            monto = Decimal(str(
+                solicitud.monto if monto_abonado is None else monto_abonado
+            ))
+            if monto <= 0:
+                return False, "El monto abonado debe ser mayor que cero."
+            if monto > solicitud.monto:
+                return False, "El monto abonado excede el monto solicitado."
+            if not solicitud.forma_pago.activo:
+                return False, "La forma de pago está inactiva."
+            via = solicitud.via_pago
+            es_admin = (
+                solicitud.gestor.is_superuser
+                or solicitud.gestor.roles.filter(tipo='superadmin', activo=True).exists()
+            )
+            if via and (
+                not via.activo
+                or via.gestor_id != solicitud.gestor_id
+                or via.forma_pago_id != solicitud.forma_pago_id
+                or via.direccion not in ('recibir', 'ambos')
+            ):
+                return False, "La vía de pago ya no está activa o no corresponde a esta recarga."
+            if not via and not es_admin:
+                return False, "No hay una vía activa para recibir esta recarga."
+
+            cliente = User.objects.select_for_update().get(pk=solicitud.cliente_id)
+            fondos = list(
+                Fondo.objects.select_for_update().filter(
+                    usuario=cliente,
+                    forma_pago=solicitud.forma_pago,
+                    sorteo__isnull=True,
+                    asignado_por=solicitud.gestor,
+                ).order_by('id')
+            )
+            if len(fondos) > 1:
+                return False, "El cliente tiene fondos generales duplicados; requiere conciliación antes de recargar."
+            if (
+                fondos
+                and fondos[0].asignado_por_id
+                and fondos[0].asignado_por_id != solicitud.gestor_id
+                and not es_admin
+            ):
+                return False, "El cliente ya está vinculado a otro gestor."
+
+            al_fondo, postpago, descuento_prestamo, pagos_prestamos = (
+                _aplicar_ingreso_a_fondo(
+                    cliente=cliente,
+                    gestor=solicitud.gestor,
+                    forma_pago=solicitud.forma_pago,
+                    monto=monto,
+                    request_id=solicitud.id,
+                    extra_data={
+                        'solicitud_id': solicitud.id,
+                        'origen_movimiento': 'solicitud_recarga',
+                    },
+                    _return_detalle=True,
+                )
+            )
+            total_distribuido = al_fondo + postpago + descuento_prestamo
+            if total_distribuido != monto:
+                raise RuntimeError(
+                    "La distribución contable de la recarga no coincide con el importe recibido."
+                )
+
+            acreditacion = {
+                'monto_bruto': float(monto),
+                'monto_al_fondo': float(al_fondo),
+                'postpago_descontado': float(postpago),
+                'prestamos_descontados': float(descuento_prestamo),
+                'pagos_prestamos': pagos_prestamos,
+                'total_distribuido': float(total_distribuido),
+            }
+            datos = dict(solicitud.datos_adicionales or {})
+            datos['acreditacion'] = acreditacion
+            solicitud.monto_abonado = monto
+            solicitud.estado = 'pagada'
+            solicitud.fecha_pago = timezone.now()
+            solicitud.datos_adicionales = datos
+            solicitud.save(update_fields=[
+                'monto_abonado', 'estado', 'fecha_pago', 'datos_adicionales'
+            ])
+
+            self.monto_abonado = monto
+            self.estado = solicitud.estado
+            self.fecha_pago = solicitud.fecha_pago
+            self.datos_adicionales = datos
+
+            try:
+                _crear_notificacion(
+                    usuario=cliente,
+                    tipo='recarga',
+                    mensaje="Se registró tu recarga por $" + str(monto) + f" con {solicitud.gestor.username}.",
+                    datos={
+                        'solicitud_id': solicitud.id,
+                        'monto': float(monto),
+                        'monto_al_fondo': float(al_fondo),
+                        'postpago_descontado': float(postpago),
+                        'prestamos_descontados': float(descuento_prestamo),
+                        'gestor': solicitud.gestor.username,
+                    },
+                    prioridad='alta',
+                    categoria='financiera',
+                )
+            except Exception:
+                pass
+
+            mensaje = "Recarga aplicada. Saldo al fondo: $" + str(al_fondo)
+            if postpago > 0:
+                mensaje += "; postpago descontado: $" + str(postpago)
+            if descuento_prestamo > 0:
+                mensaje += "; préstamos descontados: $" + str(descuento_prestamo)
+            return True, mensaje
 
     def rechazar(self, motivo=None):
-        if self.estado != 'pendiente':
-            return False, "La solicitud ya no está pendiente."
-        self.estado = 'rechazada'
-        self.fecha_respuesta = timezone.now()
-        if motivo:
-            self.mensaje_gestor = motivo
-        self.save()
-        _crear_notificacion(
-            usuario=self.cliente,
-            tipo='recarga',
-            mensaje=f"❌ Tu solicitud de recarga de ${self.monto} ha sido rechazada por {self.gestor.username}.",
-            datos={'solicitud_id': self.id, 'motivo': motivo},
-            prioridad='media',
-            categoria='financiera'
-        )
-        return True, "Solicitud rechazada."
+        from django.db import transaction
+
+        with transaction.atomic():
+            solicitud = SolicitudRecarga.objects.select_for_update().get(pk=self.pk)
+            if solicitud.estado != 'pendiente':
+                return False, "La solicitud ya no está pendiente."
+            solicitud.estado = 'rechazada'
+            solicitud.fecha_respuesta = timezone.now()
+            if motivo:
+                solicitud.mensaje_gestor = motivo
+            solicitud.save(update_fields=['estado', 'fecha_respuesta', 'mensaje_gestor'])
+            self.estado = solicitud.estado
+            self.fecha_respuesta = solicitud.fecha_respuesta
+            self.mensaje_gestor = solicitud.mensaje_gestor
+            try:
+                _crear_notificacion(
+                    usuario=solicitud.cliente,
+                    tipo='recarga',
+                    mensaje=f"Tu solicitud de recarga por {solicitud.monto} fue rechazada por {solicitud.gestor.username}.",
+                    datos={'solicitud_id': solicitud.id, 'motivo': motivo},
+                    prioridad='media',
+                    categoria='financiera',
+                )
+            except Exception:
+                pass
+            return True, "Solicitud rechazada."
 
 
 # ============================================================

@@ -363,6 +363,47 @@ def _split_lista(valor):
     return [p.strip() for p in _re.split(r'[\s,;]+', str(valor)) if p.strip()]
 
 
+
+def _resultado_tiene_cambios(resultado_existente, campos_nuevos):
+    """Compara todos los campos de resultado que pueden cambiar premios."""
+    for campo, esperado in campos_nuevos.items():
+        actual = getattr(resultado_existente, campo, None)
+        if campo == "derivados":
+            actual = actual or {}
+            esperado = esperado or {}
+        else:
+            actual = actual or ""
+            esperado = esperado or ""
+        if actual != esperado:
+            return True
+    return False
+
+
+def _validar_reversion_premios_segura(premios_anteriores, sorteo, fecha):
+    """Bloquea la corrección si existe cualquier rastro contable del premio."""
+    from roles.models import MovimientoFondo
+
+    bloqueados = []
+    for premio in premios_anteriores:
+        tiene_movimientos = MovimientoFondo.objects.filter(
+            datos_transferencia__premio_id=premio.id
+        ).exists()
+        if premio.cobrado or tiene_movimientos:
+            bloqueados.append((premio.id, premio.cobrado, tiene_movimientos))
+
+    if bloqueados:
+        detalle = ", ".join(
+            f"#{premio_id}(cobrado={cobrado}, movimiento={movimiento})"
+            for premio_id, cobrado, movimiento in bloqueados
+        )
+        raise ValueError(
+            f"No se puede corregir automáticamente {sorteo.nombre} del "
+            f"{fecha.strftime('%d/%m/%Y')}: hay premios pagados o con movimientos "
+            f"contables asociados ({detalle}). Requiere conciliación y reversión "
+            "financiera explícita; no se eliminarán esos registros."
+        )
+
+
 def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resultado=False):
     sorteo = datos['sorteo']
     fecha = datos['fecha']
@@ -409,24 +450,6 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
     if config.get('corrido2_manual') and not corrido_2:
         raise ValueError("El campo Corrido 2 es obligatorio para este sorteo.")
 
-    if not resultado_existente:
-        if Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exists():
-            raise ValueError(f"Ya existe un resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
-    else:
-        # BLINDAJE ANTI-BUCLE: Si los números no han cambiado, no hacemos nada.
-        if (resultado_existente.pick2 == pick2 and
-            resultado_existente.pick3 == pick3 and
-            resultado_existente.pick4 == pick4 and
-            resultado_existente.pick5 == pick5 and
-            resultado_existente.fijo == fijo and
-            resultado_existente.corrido_1 == corrido_1 and
-            resultado_existente.corrido_2 == corrido_2):
-            return resultado_existente, 0
-
-        duplicado = Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exclude(id=resultado_existente.id).exists()
-        if duplicado:
-            raise ValueError(f"Ya existe otro resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
-
     derivaciones = generar_derivaciones_desde_campos(pick2, pick3, pick4, pick5, fijo, corrido_1, corrido_2)
 
     # ═══ FIX 2: Mantener el pf derivado ═══
@@ -468,7 +491,48 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
     numero_ganador = pick3 or pick4 or pick2 or pick5 or derivaciones.get('pf') or derivaciones.get('fijo') or '-'
 
+
+    campos_resultado = {
+        "pick2": pick2,
+        "pick3": pick3,
+        "pick4": pick4,
+        "pick5": pick5,
+        "pf": derivaciones.get("pf", ""),
+        "fijo": derivaciones.get("fijo", ""),
+        "corrido_1": derivaciones.get("corrido_1", ""),
+        "corrido_2": derivaciones.get("corrido_2", ""),
+        "centena_corrida_1": derivaciones.get("centena_corrida_1", ""),
+        "centena_corrida_2": derivaciones.get("centena_corrida_2", ""),
+        "parlet": parlet_value,
+        "posicion": posicion_value,
+        "tripleta": tripleta_value,
+        "vspf": vspf_value,
+        "vspick2": vspick2_value,
+        "pick2vspf": pick2vspf_value,
+        "numero_ganador": numero_ganador,
+        "derivados": derivaciones,
+    }
+
+    if not resultado_existente:
+        if Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exists():
+            raise ValueError(f"Ya existe un resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
+    else:
+        # BLINDAJE ANTI-BUCLE: comparar todas las modalidades y derivados.
+        if not _resultado_tiene_cambios(resultado_existente, campos_resultado):
+            return resultado_existente, 0
+
+        duplicado = Resultado.objects.filter(sorteo=sorteo, fecha=fecha).exclude(id=resultado_existente.id).exists()
+        if duplicado:
+            raise ValueError(f"Ya existe otro resultado para {sorteo.nombre} en {fecha.strftime('%d/%m/%Y')}.")
+
     with transaction.atomic():
+        premios_anteriores = Premio.objects.select_for_update().filter(
+            jugada__sorteo=sorteo,
+            jugada__fecha_sorteo=fecha,
+        ).select_related("jugada")
+        if resultado_existente:
+            _validar_reversion_premios_segura(premios_anteriores, sorteo, fecha)
+
         if resultado_existente:
             historial = resultado_existente.metadata.get('historial', [])
             historial.append({
@@ -563,60 +627,19 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
             resultado.save(update_fields=['procesamiento_estado', 'procesamiento_msg'])
             return resultado, 0
 
-        premios_anteriores = Premio.objects.filter(
-            jugada__sorteo=resultado.sorteo,
-            jugada__fecha_sorteo=resultado.fecha,
-        )
         for p_ant in premios_anteriores:
-            try:
-                fp_ant = p_ant.jugada.forma_pago if p_ant.jugada else None
-                if fp_ant and p_ant.jugada.usuario:
-                    f_ant = Fondo.objects.filter(
-                        usuario=p_ant.jugada.usuario,
-                        forma_pago=fp_ant,
-                        activo=True,
-                    ).first()
-                    if f_ant:
-                        saldo_ant_r = f_ant.monto
-                        Fondo.objects.filter(pk=f_ant.pk).update(
-                            monto=F('monto') - p_ant.monto_premio
-                        )
-                        f_ant.refresh_from_db()
-                        saldo_ant_r = f_ant.monto + p_ant.monto_premio
-                        try:
-                            MovimientoFondo.objects.create(
-                                emisor=None,
-                                receptor=p_ant.jugada.usuario,
-                                forma_pago=fp_ant,
-                                monto=-p_ant.monto_premio,
-                                tipo='ajuste',
-                                estado='confirmado',
-                                motivo='Reversion premio #' + str(p_ant.id),
-                                saldo_antes=saldo_ant_r,
-                                saldo_despues=f_ant.monto,
-                                datos_transferencia={
-                                    'premio_id': p_ant.id,
-                                    'resultado_id': resultado.id,
-                                    'reversion': True,
-                                },
-                            )
-                        except Exception:
-                            pass
-            except Exception as e:
-                logger.warning(f"No se pudo revertir Fondo del premio #{p_ant.id}: {e}")
-
-            try:
-                if p_ant.jugada and p_ant.jugada.estado == 'ganadora':
-                    _j = p_ant.jugada
-                    _j.estado = 'pendiente'
-                    _j.monto_premio = Decimal('0')
-                    _j.save(update_fields=['estado', 'monto_premio', 'actualizado_en'])
-            except Exception as _eReset:
-                logger.warning(f"No se pudo resetear estado de jugada #{p_ant.jugada_id}: {_eReset}")
+            if p_ant.jugada and p_ant.jugada.estado == 'ganadora':
+                jugada_anterior = p_ant.jugada
+                jugada_anterior.estado = 'pendiente'
+                jugada_anterior.monto_premio = Decimal('0')
+                jugada_anterior.save(update_fields=['estado', 'monto_premio', 'actualizado_en'])
 
         premios_anteriores.delete()
 
-        jugadas = Jugada.objects.filter(
+        # Serializa el cálculo por jugada: Premio no tiene restricción única
+        # por jugada, por lo que get_or_create por sí solo no evita dos
+        # acreditaciones concurrentes para el mismo resultado.
+        jugadas = Jugada.objects.select_for_update().filter(
             sorteo=resultado.sorteo,
             fecha_sorteo=resultado.fecha,
             estado__in=['confirmada', 'pendiente', 'ganadora'],
@@ -643,59 +666,123 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
                 # BLINDAJE: Verificar si realmente el movimiento existe en la BD
                 from roles.models import MovimientoFondo
                 ya_tiene_movimiento = MovimientoFondo.objects.filter(
-                    receptor=jugada.usuario, 
-                    nota__icontains=f"jugada #{jugada.id}"
+                    datos_transferencia__premio_id=premio.id
                 ).exists()
 
-                if not premio.cobrado or not ya_tiene_movimiento:
-                    premios_generados += 1
+                if premio.cobrado and ya_tiene_movimiento:
+                    continue
+                if premio.cobrado or ya_tiene_movimiento:
+                    raise RuntimeError(
+                        f"Estado contable inconsistente para premio #{premio.id}: "
+                        f"cobrado={premio.cobrado}, movimiento_encontrado={ya_tiene_movimiento}. "
+                        "Se requiere revisión manual; no se repetirá la acreditación."
+                    )
 
-                    cliente = jugada.usuario
-                    gestor = jugada.destinatario or cliente
-                    forma_pago = jugada.forma_pago
-                    descuento_postpago = Decimal('0.00')
+                premios_generados += 1
 
-                    if forma_pago:
-                        from roles.utils import _aplicar_ingreso_a_fondo
-                        extra_mov = {
-                            'tipo': 'premio_automatico',
-                            'premio_id': premio.id,
-                            'jugada_id': jugada.id,
-                            'sorteo': resultado.sorteo.nombre,
-                        }
-                        monto_al_fondo, descuento_postpago = _aplicar_ingreso_a_fondo(
-                            cliente=cliente,
-                            gestor=gestor,
-                            forma_pago=forma_pago,
-                            monto=premio.monto_premio,
-                            tipo_mov='premio',
-                            extra_data=extra_mov,
+                cliente = jugada.usuario
+                gestor = jugada.destinatario or cliente
+                forma_pago = jugada.forma_pago
+                monto_al_fondo = Decimal('0.00')
+                descuento_postpago = Decimal('0.00')
+                descuento_prestamo = Decimal('0.00')
+                pagos_prestamos = []
+
+                if forma_pago:
+                    from roles.utils import _aplicar_ingreso_a_fondo
+                    extra_mov = {
+                        'tipo': 'premio_automatico',
+                        'premio_id': premio.id,
+                        'jugada_id': jugada.id,
+                        'sorteo': resultado.sorteo.nombre,
+                    }
+                    (
+                        monto_al_fondo,
+                        descuento_postpago,
+                        descuento_prestamo,
+                        pagos_prestamos,
+                    ) = _aplicar_ingreso_a_fondo(
+                        cliente=cliente,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=premio.monto_premio,
+                        tipo_mov='premio',
+                        extra_data=extra_mov,
+                        _return_detalle=True,
+                    )
+
+                    movimientos_premio = list(
+                        MovimientoFondo.objects.filter(
+                            datos_transferencia__premio_id=premio.id
+                        ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id')
+                    )
+                    total_distribuido = (
+                        monto_al_fondo + descuento_postpago + descuento_prestamo
+                    )
+                    if total_distribuido != premio.monto_premio:
+                        raise RuntimeError(
+                            f"Distribución incompleta del premio #{premio.id}: "
+                            f"bruto={premio.monto_premio}, distribuido={total_distribuido}."
+                        )
+                    if not movimientos_premio:
+                        raise RuntimeError(
+                            f"El premio #{premio.id} no generó movimientos contables; "
+                            "se cancela la acreditación."
                         )
 
-                        premio.cobrado = True
-                        premio.estado = 'pagado'
-                        premio.fecha_pago = timezone.now()
-                        premio.pagado_por = request.user
-                        premio.save(update_fields=['cobrado', 'estado', 'fecha_pago', 'pagado_por'])
+                    metadata = dict(premio.metadata or {})
+                    metadata['acreditacion'] = {
+                        'monto_bruto': str(premio.monto_premio),
+                        'monto_al_fondo': str(monto_al_fondo),
+                        'descuento_postpago': str(descuento_postpago),
+                        'descuento_prestamo': str(descuento_prestamo),
+                        'pagos_prestamos': pagos_prestamos,
+                        'movimientos': [
+                            {
+                                'id': mov['id'],
+                                'tipo': mov['tipo'],
+                                'monto': str(mov['monto']),
+                                'emisor_id': mov['emisor_id'],
+                                'receptor_id': mov['receptor_id'],
+                            }
+                            for mov in movimientos_premio
+                        ],
+                    }
+                    premio.metadata = metadata
+                    premio.cobrado = True
+                    premio.estado = 'pagado'
+                    premio.fecha_pago = timezone.now()
+                    premio.pagado_por = request.user
+                    premio.save(update_fields=['metadata', 'cobrado', 'estado', 'fecha_pago', 'pagado_por'])
 
-                    msg_premio = f"🎉 ¡Has ganado ${premio.monto_premio} en {resultado.sorteo.nombre}!"
+                msg_premio = f"🎉 ¡Has ganado ${premio.monto_premio} en {resultado.sorteo.nombre}!"
+                if forma_pago:
                     if descuento_postpago > 0:
-                        msg_premio += f" (Se descontaron ${descuento_postpago} de tu postpago)"
-                    msg_premio += " El premio ya está en tu saldo."
+                        msg_premio += f" Se descontaron ${descuento_postpago} de postpago."
+                    if descuento_prestamo > 0:
+                        msg_premio += f" Se descontaron ${descuento_prestamo} para préstamos."
+                    if monto_al_fondo > 0:
+                        msg_premio += f" Se acreditaron ${monto_al_fondo} al saldo."
+                    else:
+                        msg_premio += " El premio se aplicó a obligaciones pendientes."
+                else:
+                    msg_premio += " Está pendiente de acreditación porque no tiene forma de pago asignada."
 
-                    crear_notificacion(
-                        usuario=jugada.usuario,
-                        tipo='premio',
-                        mensaje=msg_premio,
-                        datos={
-                            'premio_id': premio.id,
-                            'monto': float(premio.monto_premio),
-                            'postpago_descontado': float(descuento_postpago),
-                            'sorteo': resultado.sorteo.nombre,
-                            'fecha': timezone.now().isoformat(),
-                            'url_detalle': '/resultados/mis-premios/',
-                        },
-                    )
+                crear_notificacion(
+                    usuario=jugada.usuario,
+                    tipo='premio',
+                    mensaje=msg_premio,
+                    datos={
+                        'premio_id': premio.id,
+                        'monto': float(premio.monto_premio),
+                        'monto_al_fondo': float(monto_al_fondo),
+                        'postpago_descontado': float(descuento_postpago),
+                        'prestamos_descontados': float(descuento_prestamo),
+                        'sorteo': resultado.sorteo.nombre,
+                        'fecha': timezone.now().isoformat(),
+                        'url_detalle': '/resultados/mis-premios/',
+                    },
+                )
 
 
         Jugada.objects.filter(
@@ -706,7 +793,7 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
         try:
             from decimal import Decimal as _DSup
-            super_jugadas_candidatas = Jugada.objects.filter(
+            super_jugadas_candidatas = Jugada.objects.select_for_update().filter(
                 forma_juego__nombre__iexact='superparlet',
                 fecha_sorteo=resultado.fecha,
                 estado__in=['confirmada', 'pendiente'],
@@ -734,10 +821,14 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
                 if not otro_resultado:
                     continue
 
-                Premio.objects.filter(
+                premios_super_anteriores = Premio.objects.select_for_update().filter(
                     jugada=sj,
                     metadata__resultado_id__in=[resultado.id, otro_resultado.id],
-                ).delete()
+                )
+                _validar_reversion_premios_segura(
+                    list(premios_super_anteriores), resultado.sorteo, resultado.fecha
+                )
+                premios_super_anteriores.delete()
 
                 es_ganadora, monto_premio, multiplicador, pares_gan = _superparlet_evaluar(
                     sj, resultado, otro_resultado
@@ -774,41 +865,65 @@ def procesar_resultado(request, datos, resultado_existente=None, solo_crear_resu
 
                 if forma_pago:
                     from roles.utils import _aplicar_ingreso_a_fondo
-                    monto_al_fondo, descuento_postpago = _aplicar_ingreso_a_fondo(
-                        cliente=cliente, gestor=gestor,
-                        forma_pago=forma_pago, monto=monto_premio,
+                    extra_mov = {
+                        'tipo': 'premio_superparlet',
+                        'premio_id': premio.id,
+                        'jugada_id': sj.id,
+                        'sorteo_A': resultado.sorteo.nombre,
+                        'sorteo_B': otro_resultado.sorteo.nombre,
+                    }
+                    (
+                        monto_al_fondo,
+                        descuento_postpago,
+                        descuento_prestamo,
+                        pagos_prestamos,
+                    ) = _aplicar_ingreso_a_fondo(
+                        cliente=cliente,
+                        gestor=gestor,
+                        forma_pago=forma_pago,
+                        monto=monto_premio,
+                        tipo_mov='premio',
+                        extra_data=extra_mov,
+                        _return_detalle=True,
                     )
+                    movimientos_premio = list(MovimientoFondo.objects.filter(
+                        datos_transferencia__premio_id=premio.id
+                    ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id'))
+                    distribuido = (
+                        monto_al_fondo + descuento_postpago + descuento_prestamo
+                    )
+                    if distribuido != monto_premio or not movimientos_premio:
+                        raise RuntimeError(
+                            f'Acreditación incompleta del SuperParlet #{premio.id}: '
+                            f'bruto={monto_premio}, distribuido={distribuido}, '
+                            f'movimientos={len(movimientos_premio)}.'
+                        )
+
+                    metadata = dict(premio.metadata or {})
+                    metadata['acreditacion'] = {
+                        'monto_bruto': str(monto_premio),
+                        'monto_al_fondo': str(monto_al_fondo),
+                        'descuento_postpago': str(descuento_postpago),
+                        'descuento_prestamo': str(descuento_prestamo),
+                        'pagos_prestamos': pagos_prestamos,
+                        'movimientos': [
+                            {
+                                'id': mov['id'], 'tipo': mov['tipo'],
+                                'monto': str(mov['monto']),
+                                'emisor_id': mov['emisor_id'],
+                                'receptor_id': mov['receptor_id'],
+                            }
+                            for mov in movimientos_premio
+                        ],
+                    }
+                    premio.metadata = metadata
                     premio.cobrado = True
                     premio.estado = 'pagado'
                     premio.fecha_pago = timezone.now()
                     premio.pagado_por = request.user
-                    premio.save(update_fields=['cobrado', 'estado', 'fecha_pago', 'pagado_por'])
-
-                    _fp_pre = Fondo.objects.filter(
-                        usuario=cliente, forma_pago=forma_pago, activo=True
-                    ).first()
-                    _saldo_pre = _fp_pre.monto if _fp_pre else 0
-
-                    MovimientoFondo.objects.create(
-                        emisor=None, receptor=cliente,
-                        forma_pago=forma_pago, monto=monto_premio,
-                        tipo='premio', estado='confirmado',
-                        motivo=f"Premio SuperParlet · jugada #{sj.id}",
-                        saldo_antes=_saldo_pre - monto_al_fondo,
-                        saldo_despues=_saldo_pre,
-                        datos_transferencia={
-                            'tipo': 'premio_superparlet',
-                            'premio_id': premio.id,
-                            'jugada_id': sj.id,
-                            'sorteo_A': resultado.sorteo.nombre,
-                            'sorteo_B': otro_resultado.sorteo.nombre,
-                            'fijo_A': (resultado.derivados or {}).get('fijo'),
-                            'fijo_B': (otro_resultado.derivados or {}).get('fijo'),
-                            'pares_ganadores': pares_gan,
-                            'fecha': timezone.now().isoformat(),
-                        },
-                        nota=f"Premio SuperParlet {resultado.sorteo.nombre} + {otro_resultado.sorteo.nombre}",
-                    )
+                    premio.save(update_fields=[
+                        'metadata', 'cobrado', 'estado', 'fecha_pago', 'pagado_por'
+                    ])
 
                     crear_notificacion(
                         usuario=cliente, tipo='premio',

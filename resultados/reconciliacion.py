@@ -7,31 +7,25 @@ el resultado ya salió, esta función verifica si ganó y crea el Premio.
 from decimal import Decimal
 import logging
 
+from django.db import transaction
+from django.utils import timezone
+
 logger = logging.getLogger(__name__)
 
 
 def reconciliar_premio_jugada(jugada, resultado=None, usuario_sistema=None):
     """
-    Verifica si `jugada` ganó contra el `resultado` de su sorteo/fecha
-    y crea el Premio si no existe.
-
+    Verifica si una jugada ganó y crea/acredita su premio de forma atómica.
+    La fila de Jugada serializa reconciliaciones concurrentes.
     Returns (premio, created, error_msg).
     """
     from resultados.models import Resultado, Premio
+    from roles.models import MovimientoFondo
     from resultados.views import jugada_es_ganadora
 
     if not jugada or not jugada.sorteo_id or not jugada.fecha_sorteo:
         return None, False, 'jugada sin sorteo/fecha'
 
-    # 1. Si ya tiene premio, no duplicar
-    try:
-        existente = Premio.objects.filter(jugada=jugada).first()
-        if existente:
-            return existente, False, None
-    except Exception as e:
-        logger.warning(f'reconciliar_premio_jugada: check existente: {e}')
-
-    # 2. Buscar resultado si no viene
     if resultado is None:
         resultado = Resultado.objects.filter(
             sorteo_id=jugada.sorteo_id,
@@ -40,61 +34,99 @@ def reconciliar_premio_jugada(jugada, resultado=None, usuario_sistema=None):
     if not resultado:
         return None, False, 'sin resultado'
 
-    # 3. Verificar si ganó
     try:
-        es_ganadora, multiplicador = jugada_es_ganadora(jugada, resultado)
-    except Exception as e:
-        logger.error(f'reconciliar_premio_jugada: jugada_es_ganadora: {e}', exc_info=True)
-        return None, False, f'error jugada_es_ganadora: {e}'
+        with transaction.atomic():
+            # Bloquear primero la jugada y volver a consultar el premio dentro
+            # del bloqueo evita dos creaciones simultáneas para la misma jugada.
+            jugada = type(jugada).objects.select_for_update().select_related(
+                'usuario', 'destinatario', 'forma_pago', 'sorteo'
+            ).get(pk=jugada.pk)
+            existente = Premio.objects.select_for_update().filter(jugada=jugada).first()
+            if existente:
+                return existente, False, None
 
-    if not es_ganadora or multiplicador <= 0:
-        return None, False, None
+            es_ganadora, multiplicador = jugada_es_ganadora(jugada, resultado)
+            if not es_ganadora or multiplicador <= 0:
+                return None, False, None
 
-    # 4. Crear premio
-    monto_premio = Decimal(str(jugada.monto)) * Decimal(multiplicador)
+            monto_premio = Decimal(str(jugada.monto)) * Decimal(str(multiplicador))
+            jugada.estado = 'ganadora'
+            jugada.monto_premio = monto_premio
+            jugada.save(update_fields=['estado', 'monto_premio'])
 
-    try:
-        # Marcar jugada
-        jugada.estado = 'ganadora'
-        jugada.monto_premio = monto_premio
-        jugada.save(update_fields=['estado', 'monto_premio'])
+            premio = Premio.objects.create(
+                jugada=jugada,
+                monto_premio=monto_premio,
+                multiplicador_aplicado=multiplicador,
+                estado='pendiente',
+                cobrado=False,
+                metadata={'resultado_id': resultado.id, 'reconciliado_tardio': True},
+            )
 
-        premio = Premio.objects.create(
-            jugada=jugada,
-            monto_premio=monto_premio,
-            multiplicador_aplicado=multiplicador,
-            estado='pendiente',
-            cobrado=False,
-            metadata={'resultado_id': resultado.id, 'reconciliado_tardio': True},
-        )
-
-        # Pago automático al fondo
-        try:
-            from roles.utils import _aplicar_ingreso_a_fondo
-            cliente = jugada.usuario
-            gestor = jugada.destinatario or cliente
             if jugada.forma_pago:
-                _aplicar_ingreso_a_fondo(
-                    cliente=cliente,
-                    gestor=gestor,
-                    forma_pago=jugada.forma_pago,
-                    monto=monto_premio,
+                from roles.utils import _aplicar_ingreso_a_fondo
+                cliente = jugada.usuario
+                gestor = jugada.destinatario or cliente
+                extra_mov = {
+                    'tipo': 'premio_automatico',
+                    'premio_id': premio.id,
+                    'jugada_id': jugada.id,
+                    'sorteo': resultado.sorteo.nombre,
+                    'reconciliado_tardio': True,
+                }
+                al_fondo, descuento_postpago, descuento_prestamo, pagos_prestamos = (
+                    _aplicar_ingreso_a_fondo(
+                        cliente=cliente,
+                        gestor=gestor,
+                        forma_pago=jugada.forma_pago,
+                        monto=monto_premio,
+                        tipo_mov='premio',
+                        extra_data=extra_mov,
+                        _return_detalle=True,
+                    )
                 )
-                # Marcar como pagado
+                movimientos = list(MovimientoFondo.objects.filter(
+                    datos_transferencia__premio_id=premio.id
+                ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id'))
+                distribuido = al_fondo + descuento_postpago + descuento_prestamo
+                if distribuido != monto_premio or not movimientos:
+                    raise RuntimeError(
+                        f'Acreditación incompleta del premio #{premio.id}: '
+                        f'bruto={monto_premio}, distribuido={distribuido}, '
+                        f'movimientos={len(movimientos)}.'
+                    )
+
+                metadata = dict(premio.metadata or {})
+                metadata['acreditacion'] = {
+                    'monto_bruto': str(monto_premio),
+                    'monto_al_fondo': str(al_fondo),
+                    'descuento_postpago': str(descuento_postpago),
+                    'descuento_prestamo': str(descuento_prestamo),
+                    'pagos_prestamos': pagos_prestamos,
+                    'movimientos': [
+                        {
+                            'id': mov['id'], 'tipo': mov['tipo'],
+                            'monto': str(mov['monto']),
+                            'emisor_id': mov['emisor_id'],
+                            'receptor_id': mov['receptor_id'],
+                        }
+                        for mov in movimientos
+                    ],
+                }
+                premio.metadata = metadata
                 premio.cobrado = True
                 premio.estado = 'pagado'
-                premio.fecha_pago = __import__('django.utils.timezone', fromlist=['timezone']).now()
+                premio.fecha_pago = timezone.now()
                 if usuario_sistema:
                     premio.pagado_por = usuario_sistema
-                premio.save(update_fields=['cobrado', 'estado', 'fecha_pago', 'pagado_por'])
-        except Exception as e:
-            logger.warning(f'reconciliar_premio_jugada: pago: {e}')
+                premio.save(update_fields=[
+                    'metadata', 'cobrado', 'estado', 'fecha_pago', 'pagado_por'
+                ])
 
-        return premio, True, None
+            return premio, True, None
     except Exception as e:
-        logger.error(f'reconciliar_premio_jugada: create: {e}', exc_info=True)
-        return None, False, f'error crear premio: {e}'
-
+        logger.error(f'reconciliar_premio_jugada: create/payment: {e}', exc_info=True)
+        return None, False, f'error crear/acreditar premio: {e}'
 
 def reconciliar_lote(jugadas_qs, usuario_sistema=None, limite=500):
     """

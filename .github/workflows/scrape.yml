@@ -7,14 +7,71 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+    paths:
+      - 'scraper.py'
+      - 'tests/**'
+      - 'sorteos/management/commands/load_results.py'
+      - 'scripts/test_result_aliases.py'
+      - 'sorteos/fixtures/sorteos.json'
+      - 'resultados/views.py'
+      - 'resultados/tests.py'
+      - 'resultados/procesamiento.py'
+      - 'resultados/reconciliacion.py'
+      - 'roles/utils.py'
+      - 'roles/models.py'
+      - 'roles/views.py'
+      - 'roles/tests.py'
+      - 'usuarios/views.py'
+      - 'pagos/utils.py'
+      - 'banco/views.py'
+      - 'comercial/views.py'
+      - 'superadmin/views.py'
+      - '.github/workflows/scrape.yml'
+
+permissions:
+  contents: read
+  pull-requests: read
 
 concurrency:
-  group: scrape-loterias-main
+  group: scrape-loterias-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
-  validate-pr:
+  changes:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      scraper: ${{ steps.filter.outputs.scraper }}
+      financial: ${{ steps.filter.outputs.financial }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            scraper:
+              - 'scraper.py'
+              - 'tests/**'
+              - 'sorteos/management/commands/load_results.py'
+              - 'scripts/test_result_aliases.py'
+              - 'sorteos/fixtures/sorteos.json'
+            financial:
+              - 'resultados/views.py'
+              - 'resultados/tests.py'
+              - 'resultados/procesamiento.py'
+              - 'resultados/reconciliacion.py'
+              - 'roles/utils.py'
+              - 'roles/models.py'
+              - 'roles/views.py'
+              - 'roles/tests.py'
+              - 'usuarios/views.py'
+              - 'pagos/utils.py'
+              - 'banco/views.py'
+              - 'comercial/views.py'
+              - 'superadmin/views.py'
+
+  validate-pr:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.scraper == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout pull request
@@ -27,6 +84,32 @@ jobs:
         run: |
           python -m py_compile scraper.py
           python scripts/check_scraper_startup.py
+
+  financial-safety:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.financial == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile changed financial modules
+        run: python -m py_compile resultados/views.py resultados/tests.py resultados/procesamiento.py resultados/reconciliacion.py roles/utils.py roles/models.py roles/views.py usuarios/views.py pagos/utils.py banco/views.py comercial/views.py superadmin/views.py
+      - name: Run targeted prize safety tests
+        env:
+          DJANGO_SETTINGS_MODULE: LottoBooM.settings
+          SECRET_KEY: ci-only-not-for-production
+          DEBUG: 'True'
+        run: |
+          python manage.py test resultados.tests.PrizeReversalSafetyTests roles.tests.PrizeMovementMetadataTests roles.tests.RechargeAtomicityTests --verbosity=2
 
   scrape:
     if: github.event_name != 'pull_request'

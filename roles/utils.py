@@ -1038,39 +1038,84 @@ def calcular_saldos_cliente(cliente, gestor=None):
 
 
 def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos=False, _return_detalle=False, request_id=None, tipo_mov='recarga', extra_data=None):
-    # INYECCIÓN_AUTO_CLIENTE: Asignar rol de cliente al recibir su primera recarga
-    try:
-        from roles.models import Rol
-        # Verificamos si el cliente no tiene NINGÚN rol activo
-        if not Rol.objects.filter(usuario=cliente, activo=True).exists():
-            rol_obj, created = Rol.objects.get_or_create(usuario=cliente, tipo='cliente')
-            if not created and not rol_obj.activo:
-                rol_obj.activo = True
-                rol_obj.save()
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).error(f"Error asignando rol automático de cliente: {e}")
-    
     """
-    Aplica un ingreso (recarga/premio) al cliente:
-    1. Si hay Postpago con saldo < 0 para (gestor, forma_pago), paga la deuda.
-    2. El resto va al Fondo.
-    3. Registra MovimientoFondo de recarga + pago_deuda (si aplica).
-    Devuelve (monto_al_fondo, monto_pagado_postpago).
+    Aplica un ingreso dentro de una transacción:
+    - bloquea al cliente para serializar ingresos y creación de fondos;
+    - asegura un Fondo general (sorteo NULL) para crear la relación en la primera recarga;
+    - descuenta postpago y préstamos;
+    - registra cada movimiento contable o revierte toda la operación si falla.
     """
     from decimal import Decimal
     from django.db import transaction
-    from roles.models import Postpago, Fondo, MovimientoFondo
+    from django.contrib.auth import get_user_model
+    from roles.models import Postpago, Fondo, MovimientoFondo, Rol
 
     monto = Decimal(str(monto))
+    monto_bruto = monto
     if monto <= 0:
+        if _return_detalle:
+            return Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), []
         return Decimal('0.00'), Decimal('0.00')
 
+    extra_data = dict(extra_data or {})
+
     with transaction.atomic():
-        fondo_pre = Fondo.objects.filter(
-            usuario=cliente, forma_pago=forma_pago, activo=True
-        ).first()
-        saldo_antes_fondo = fondo_pre.monto if fondo_pre else Decimal('0.00')
+        User = get_user_model()
+        cliente = User.objects.select_for_update().get(pk=cliente.pk)
+
+        # Si no se puede crear/activar el rol Cliente, no se acredita el ingreso.
+        if not Rol.objects.filter(usuario=cliente, tipo='cliente', activo=True).exists():
+            rol_obj, created = Rol.objects.get_or_create(usuario=cliente, tipo='cliente')
+            if not created and not rol_obj.activo:
+                rol_obj.activo = True
+                rol_obj.save(update_fields=['activo'])
+
+        # El fondo general es el vínculo financiero cliente-gestor-forma de pago.
+        # No mezclarlo con fondos específicos de un sorteo.
+        fondos = list(
+            Fondo.objects.select_for_update().filter(
+                usuario=cliente,
+                forma_pago=forma_pago,
+                sorteo__isnull=True,
+            ).order_by('id')
+        )
+        asignados = [
+            fondo_existente for fondo_existente in fondos
+            if fondo_existente.asignado_por_id == getattr(gestor, 'id', None)
+            and gestor is not None
+        ]
+        sin_asignar = [
+            fondo_existente for fondo_existente in fondos
+            if fondo_existente.asignado_por_id is None
+        ]
+        if len(asignados) > 1 or len(sin_asignar) > 1 or (asignados and sin_asignar):
+            raise RuntimeError(
+                "Hay fondos generales duplicados o sin conciliar para este cliente, "
+                "gestor y forma de pago; se requiere conciliación antes de acreditar."
+            )
+        if asignados:
+            fondo = asignados[0]
+        elif sin_asignar:
+            fondo = sin_asignar[0]
+            if gestor:
+                fondo.asignado_por = gestor
+                fondo.save(update_fields=['asignado_por', 'actualizado_en'])
+        else:
+            fondo = Fondo.objects.create(
+                usuario=cliente,
+                forma_pago=forma_pago,
+                sorteo=None,
+                monto=Decimal('0.00'),
+                activo=True,
+                asignado_por=gestor,
+            )
+        saldo_antes_fondo = fondo.monto
+        if not fondo.activo:
+            fondo.activo = True
+            fondo.save(update_fields=['activo', 'actualizado_en'])
+        if not fondo.asignado_por_id and gestor:
+            fondo.asignado_por = gestor
+            fondo.save(update_fields=['asignado_por', 'actualizado_en'])
 
         pagado = Decimal('0.00')
         pp = Postpago.objects.select_for_update().filter(
@@ -1084,22 +1129,20 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                 pp.activo = False
             pp.save(update_fields=['saldo', 'activo', 'actualizado_en'])
             monto -= pagado
-            try:
-                MovimientoFondo.objects.create(
-                    emisor=gestor, receptor=cliente, forma_pago=forma_pago,
-                    monto=pagado, tipo='pago_deuda', estado='confirmado',
-                    motivo='Abono a deuda pendiente con ' + gestor.username,
-                    nota='Abono desde ingreso',
-                    datos_transferencia={
-                        'postpago_id': pp.id,
-                        'gestor': gestor.username,
-                        'deuda_restante': float(-pp.saldo) if pp.saldo < 0 else 0.0,
-                    },
-                )
-            except Exception:
-                pass
+            MovimientoFondo.objects.create(
+                emisor=gestor, receptor=cliente, forma_pago=forma_pago,
+                monto=pagado, tipo='pago_deuda', estado='confirmado',
+                motivo='Abono a deuda pendiente con ' + gestor.username,
+                nota='Abono desde ingreso',
+                datos_transferencia={
+                    'postpago_id': pp.id,
+                    'gestor': gestor.username,
+                    'deuda_restante': float(-pp.saldo) if pp.saldo < 0 else 0.0,
+                    **extra_data,
+                },
+            )
 
-        # ═══ FIX_PRESTAMO_INGRESO_V1: cobrar préstamos FIFO ═══
+        # Cobro FIFO de préstamos; cualquier fallo contable aborta la transacción.
         descuento_prestamo = Decimal('0.00')
         pagos_prestamos = []
         if not _skip_prestamos and monto > 0:
@@ -1127,40 +1170,33 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
                     p_obj.saldo_pendiente = Decimal('0.00')
                 p_obj.save(update_fields=['saldo_pendiente', 'monto_pagado', 'estado', 'fecha_saldado'])
 
-                # Acreditar al prestamista (sin recursión de préstamos)
-                try:
-                    _aplicar_ingreso_a_fondo(
-                        cliente=p_obj.prestamista,
-                        gestor=p_obj.gestor or gestor,
-                        forma_pago=forma_pago,
-                        monto=pago,
-                        _skip_prestamos=True,
-                    )
-                except Exception as e:
-                    logger.warning(f"[FIX_PRESTAMO_INGRESO_V1] Error acreditando prestamista: {e}")
+                _aplicar_ingreso_a_fondo(
+                    cliente=p_obj.prestamista,
+                    gestor=p_obj.gestor or gestor,
+                    forma_pago=forma_pago,
+                    monto=pago,
+                    _skip_prestamos=True,
+                    extra_data={**extra_data, 'prestamo_id': p_obj.id, 'origen_movimiento': 'pago_prestamo'},
+                )
 
-                # Movimiento descriptivo
-                try:
-                    MovimientoFondo.objects.create(
-                        emisor=cliente, receptor=p_obj.prestamista, forma_pago=forma_pago,
-                        monto=pago, tipo='pago_deuda', estado='confirmado',
-                        motivo=f"Cobro automático préstamo #{p_obj.id}",
-                        datos_transferencia={
-                            'prestamo_id': p_obj.id,
-                            'tipo_operacion': 'cobro_automatico_prestamo',
-                            'prestamista': p_obj.prestamista.username,
-                        },
-                        nota=f"Cobro automático al recibir ingreso",
-                    )
-                except Exception:
-                    pass
+                MovimientoFondo.objects.create(
+                    emisor=cliente, receptor=p_obj.prestamista, forma_pago=forma_pago,
+                    monto=pago, tipo='pago_deuda', estado='confirmado',
+                    motivo=f"Cobro automático préstamo #{p_obj.id}",
+                    datos_transferencia={
+                        'prestamo_id': p_obj.id,
+                        'tipo_operacion': 'cobro_automatico_prestamo',
+                        'prestamista': p_obj.prestamista.username,
+                        **extra_data,
+                    },
+                    nota="Cobro automático al recibir ingreso",
+                )
 
-                # Notificaciones
                 try:
                     _crear_notificacion(
                         usuario=p_obj.prestamista,
                         tipo='prestamo',
-                        mensaje=f"💰 Recibiste ${pago} del préstamo a {cliente.username} (cobro automático).",
+                        mensaje="💰 Recibiste $" + str(pago) + f" del préstamo a {cliente.username} (cobro automático).",
                         datos={'prestamo_id': p_obj.id, 'monto': float(pago), 'url_detalle': '/roles/mis-prestamos/'},
                         prioridad='media', categoria='financiera',
                     )
@@ -1192,53 +1228,42 @@ def _aplicar_ingreso_a_fondo(cliente, gestor, forma_pago, monto, _skip_prestamos
 
             monto = sobrante
 
-        # ═══ FIN FIX_PRESTAMO_INGRESO_V1 ═══
-
         al_fondo = monto
         if al_fondo > 0:
-            # FIX_RACE_FONDO_V1 (2026-10-15): incremento atomico via F()
-            # Evita perder montos cuando recarga y premio caen al mismo segundo.
-            fondo, _ = Fondo.objects.get_or_create(
-                usuario=cliente, forma_pago=forma_pago,
-                defaults={'monto': Decimal('0.00'), 'activo': True, 'asignado_por': gestor},
+            Fondo.objects.filter(pk=fondo.pk).update(
+                monto=F('monto') + al_fondo,
+                activo=True,
             )
-            Fondo.objects.filter(pk=fondo.pk).update(monto=F('monto') + al_fondo)
             fondo.refresh_from_db()
-            # Asegurar activo=True si estaba inactivo
-            if not fondo.activo:
-                Fondo.objects.filter(pk=fondo.pk).update(activo=True)
-                fondo.activo = True
-            # Asignar gestor si faltaba
-            if not fondo.asignado_por_id and gestor:
-                Fondo.objects.filter(pk=fondo.pk).update(asignado_por=gestor)
-                fondo.asignado_por = gestor
-            try:
-                _datos = {'gestor': gestor.username, 'monto_bruto': float(al_fondo + pagado), 'postpago_descontado': float(pagado)}
-                if extra_data:
-                    _datos.update(extra_data)
-                
-                _motivo = f'Ingreso aplicado a fondo por {gestor.username}' if tipo_mov == 'recarga' else f'Premio acreditado {extra_data.get("sorteo", "") if extra_data else ""}'
-                
-                MovimientoFondo.objects.create(
-                    emisor=gestor if tipo_mov == 'recarga' else None, receptor=cliente, forma_pago=forma_pago,
-                    monto=al_fondo, tipo=tipo_mov, estado='confirmado',
-                    motivo=_motivo,
-                    nota='Al fondo: ' + str(al_fondo),
-                    saldo_antes=saldo_antes_fondo,
-                    saldo_despues=fondo.monto,
-                    datos_transferencia={
-                        'gestor': gestor.username,
-                        'monto_bruto': float(al_fondo + pagado),
-                        'postpago_descontado': float(pagado),
-                        **(  {'request_id': request_id} if request_id else {}  ),
-                    },
-                )
-            except Exception:
-                pass
+            _motivo = (
+                f'Ingreso aplicado a fondo por {gestor.username}'
+                if tipo_mov == 'recarga'
+                else f'Premio acreditado {extra_data.get("sorteo", "")}'
+            )
+            MovimientoFondo.objects.create(
+                emisor=gestor if tipo_mov == 'recarga' else None,
+                receptor=cliente,
+                forma_pago=forma_pago,
+                monto=al_fondo,
+                tipo=tipo_mov,
+                estado='confirmado',
+                motivo=_motivo,
+                nota='Al fondo: ' + str(al_fondo),
+                saldo_antes=saldo_antes_fondo,
+                saldo_despues=fondo.monto,
+                datos_transferencia={
+                    'gestor': gestor.username if gestor else None,
+                    'monto_bruto': float(monto_bruto),
+                    'postpago_descontado': float(pagado),
+                    **({'request_id': request_id} if request_id else {}),
+                    **extra_data,
+                },
+            )
 
         if _return_detalle:
             return al_fondo, pagado, descuento_prestamo, pagos_prestamos
         return al_fondo, pagado
+
 
 # ============================================================
 # HELPERS · Historial de movimientos (referencia + agrupación)
@@ -1471,20 +1496,30 @@ def resolver_sorteo_movimiento(mov):
 
 
 def verificar_recarga_duplicada(emisor, receptor, forma_pago, monto, segundos=60):
-    """FIX_ANTI_DUP_60S (2026-10-18): Retorna True si ya existe una recarga igual en los ultimos N segundos."""
+    """Bloquea recargas idénticas recientes, incluso si todo el importe se aplicó a deuda."""
     from django.utils import timezone
     from datetime import timedelta
-    from roles.models import MovimientoFondo
+    from roles.models import MovimientoFondo, SolicitudRecarga
     if not emisor or not receptor or not forma_pago:
         return False
     limite = timezone.now() - timedelta(seconds=segundos)
-    return MovimientoFondo.objects.filter(
+    movimiento_existente = MovimientoFondo.objects.filter(
         emisor=emisor,
         receptor=receptor,
         forma_pago=forma_pago,
         monto=monto,
         tipo='recarga',
-        creado_en__gte=limite
+        creado_en__gte=limite,
+    ).exists()
+    if movimiento_existente:
+        return True
+    return SolicitudRecarga.objects.filter(
+        gestor=emisor,
+        cliente=receptor,
+        forma_pago=forma_pago,
+        estado='pagada',
+        monto_abonado=monto,
+        fecha_solicitud__gte=limite,
     ).exists()
 
 

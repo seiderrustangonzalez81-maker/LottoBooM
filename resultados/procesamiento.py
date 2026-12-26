@@ -78,19 +78,24 @@ def _procesar_premios_worker(resultado_id, usuario_id=None):
             fecha_sorteo=resultado.fecha,
         ).exclude(id__in=ganadoras_ids).update(estado='perdedora')
 
-        # 4) Crear premios + pagar en lote
-        # Pre-cargar premios existentes para evitar N+1
-        existentes = set(
-            Premio.objects.filter(jugada__in=[g[0] for g in ganadoras])
-            .values_list('jugada_id', flat=True)
-        )
+        # 4) Crear/acreditar premios. El bloqueo por jugada y la consulta
+        # fresca del premio dentro de la transacción serializan workers duplicados.
+        from roles.models import MovimientoFondo
 
         premios_creados = 0
-        for j, monto, mult in ganadoras:
-            if j.id in existentes:
-                continue
+        errores_premios = 0
+        for jugada_calculada, monto, mult in ganadoras:
             try:
                 with transaction.atomic():
+                    j = Jugada.objects.select_for_update().select_related(
+                        'usuario', 'forma_pago', 'forma_juego', 'destinatario', 'sorteo'
+                    ).get(pk=jugada_calculada.pk)
+
+                    existente = Premio.objects.select_for_update().filter(jugada=j).first()
+                    if existente:
+                        # No volver a pagar premios ya creados por otro worker.
+                        continue
+
                     premio = Premio.objects.create(
                         jugada=j,
                         monto_premio=monto,
@@ -99,55 +104,93 @@ def _procesar_premios_worker(resultado_id, usuario_id=None):
                         cobrado=False,
                         metadata={'resultado_id': resultado.id},
                     )
-                    premios_creados += 1
 
-                    # Pago automático al fondo (por ganadora)
                     if j.forma_pago:
                         from roles.utils import _aplicar_ingreso_a_fondo
-                        try:
+                        extra_mov = {
+                            'tipo': 'premio_automatico',
+                            'premio_id': premio.id,
+                            'jugada_id': j.id,
+                            'sorteo': resultado.sorteo.nombre,
+                            'procesamiento_background': True,
+                        }
+                        al_fondo, descuento_postpago, descuento_prestamo, pagos_prestamos = (
                             _aplicar_ingreso_a_fondo(
                                 cliente=j.usuario,
                                 gestor=j.destinatario or j.usuario,
                                 forma_pago=j.forma_pago,
                                 monto=monto,
                                 tipo_mov='premio',
-                                extra_data={
-                                    'tipo': 'premio_automatico',
-                                    'premio_id': premio.id,
-                                    'jugada_id': j.id,
-                                    'sorteo': resultado.sorteo.nombre,
-                                },
+                                extra_data=extra_mov,
+                                _return_detalle=True,
                             )
-                            premio.cobrado = True
-                            premio.estado = 'pagado'
-                            premio.fecha_pago = timezone.now()
-                            premio.save(update_fields=['cobrado', 'estado', 'fecha_pago'])
-                        except Exception as e:
-                            logger.warning(f'_aplicar_ingreso_a_fondo jugada={j.id}: {e}')
-
-                    # Notificación
-                    try:
-                        from resultados.views import crear_notificacion  # FIX_IMPORT_NOTIF
-                        crear_notificacion(
-                            usuario=j.usuario,
-                            tipo='premio',
-                            mensaje=f"🎉 ¡Has ganado ${monto} en {resultado.sorteo.nombre}!",
-                            datos={
-                                'premio_id': premio.id,
-                                'monto': float(monto),
-                                'sorteo': resultado.sorteo.nombre,
-                                'url_detalle': '/resultados/mis-premios/',
-                            },
                         )
-                    except Exception as e:
-                        logger.warning(f'crear_notificacion jugada={j.id}: {e}')
-            except Exception as e:
-                logger.error(f'crear premio jugada={j.id}: {e}', exc_info=True)
+                        movimientos = list(MovimientoFondo.objects.filter(
+                            datos_transferencia__premio_id=premio.id
+                        ).values('id', 'tipo', 'monto', 'emisor_id', 'receptor_id'))
+                        distribuido = al_fondo + descuento_postpago + descuento_prestamo
+                        if distribuido != monto or not movimientos:
+                            raise RuntimeError(
+                                f'Acreditación incompleta del premio #{premio.id}: '
+                                f'bruto={monto}, distribuido={distribuido}, '
+                                f'movimientos={len(movimientos)}.'
+                            )
 
-        resultado.procesamiento_estado = 'completado'
+                        metadata = dict(premio.metadata or {})
+                        metadata['acreditacion'] = {
+                            'monto_bruto': str(monto),
+                            'monto_al_fondo': str(al_fondo),
+                            'descuento_postpago': str(descuento_postpago),
+                            'descuento_prestamo': str(descuento_prestamo),
+                            'pagos_prestamos': pagos_prestamos,
+                            'movimientos': [
+                                {
+                                    'id': mov['id'], 'tipo': mov['tipo'],
+                                    'monto': str(mov['monto']),
+                                    'emisor_id': mov['emisor_id'],
+                                    'receptor_id': mov['receptor_id'],
+                                }
+                                for mov in movimientos
+                            ],
+                        }
+                        premio.metadata = metadata
+                        premio.cobrado = True
+                        premio.estado = 'pagado'
+                        premio.fecha_pago = timezone.now()
+                        premio.save(update_fields=[
+                            'metadata', 'cobrado', 'estado', 'fecha_pago'
+                        ])
+
+                    premios_creados += 1
+
+                # La notificación no debe alterar la transacción contable.
+                try:
+                    from resultados.views import crear_notificacion
+                    mensaje = f"🎉 ¡Has ganado ${monto} en {resultado.sorteo.nombre}!"
+                    crear_notificacion(
+                        usuario=j.usuario,
+                        tipo='premio',
+                        mensaje=mensaje,
+                        datos={
+                            'premio_id': premio.id,
+                            'monto': float(monto),
+                            'sorteo': resultado.sorteo.nombre,
+                            'url_detalle': '/resultados/mis-premios/',
+                        },
+                    )
+                except Exception as e:
+                    logger.warning(f'crear_notificacion jugada={j.id}: {e}')
+            except Exception as e:
+                errores_premios += 1
+                logger.error(f'crear/acreditar premio jugada={jugada_calculada.id}: {e}', exc_info=True)
+
+        resultado.procesamiento_estado = 'error' if errores_premios else 'completado'
         resultado.procesamiento_fin = timezone.now()
         resultado.premios_generados = premios_creados
-        resultado.procesamiento_msg = f'{premios_creados} premios generados de {len(jugadas)} jugadas'
+        resultado.procesamiento_msg = (
+            f'{premios_creados} premios generados de {len(jugadas)} jugadas; '
+            f'{errores_premios} acreditaciones fallidas'
+        )
         resultado.save(update_fields=['procesamiento_estado', 'procesamiento_fin', 'premios_generados', 'procesamiento_msg'])
 
         logger.info(f'[premios] resultado={resultado_id} completado: {premios_creados} premios')
