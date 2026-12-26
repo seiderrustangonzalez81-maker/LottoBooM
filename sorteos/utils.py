@@ -13,13 +13,13 @@ def _tz_cuba(fecha):
     return _dt_tz(timedelta(hours=-4 if es_verano_cuba(fecha) else -5))
 
 MAPA_DIAS = {
-    'monday': 'lunes',
-    'tuesday': 'martes',
-    'wednesday': 'miercoles',
-    'thursday': 'jueves',
-    'friday': 'viernes',
-    'saturday': 'sabado',
-    'sunday': 'domingo',
+    0: 'lunes',
+    1: 'martes',
+    2: 'miercoles',
+    3: 'jueves',
+    4: 'viernes',
+    5: 'sabado',
+    6: 'domingo',
 }
 
 
@@ -48,7 +48,7 @@ def obtener_hora_desde_horarios(sorteo, fecha=None):
         return None
 
     fecha = _fecha_local(fecha)
-    dia_es = MAPA_DIAS.get(fecha.strftime('%A').lower())
+    dia_es = MAPA_DIAS.get(fecha.weekday())
     if not dia_es:
         return None
 
@@ -102,11 +102,11 @@ def calcular_estado_sorteo(sorteo, ahora=None, fecha_consulta=None):
     if ahora is None:
         ahora = timezone.now()
 
-    ahora_local = ahora.astimezone(_tz_cuba(fecha_consulta if fecha_consulta else ahora.date()))
     if fecha_consulta is None:
-        fecha_consulta = ahora_local.date()
-        if (sorteo.nombre == 'Georgia 11:34 PM' and ahora_local.hour == 0 and ahora_local.minute < 25):
-            fecha_consulta = fecha_consulta - timedelta(days=1)
+        fecha_consulta = timezone.localtime(ahora).date()
+    ahora_local = ahora.astimezone(_tz_cuba(fecha_consulta))
+    if (sorteo.nombre == 'Georgia 11:34 PM' and ahora_local.hour == 0 and ahora_local.minute < 25):
+        fecha_consulta = fecha_consulta - timedelta(days=1)
 
     # Determinar hora de salida para HOY (Cuba)
     if sorteo.horarios:
@@ -239,10 +239,7 @@ def get_proximo_datetime_sorteo(sorteo, ahora=None):
         hora = obtener_hora_desde_horarios(sorteo, fecha)
         if not hora:
             continue
-        dt = timezone.make_aware(
-            datetime.combine(fecha, hora),
-            timezone.get_current_timezone(),
-        )
+        dt = datetime.combine(fecha, hora).replace(tzinfo=_tz_cuba(fecha))
         if dt > ahora:
             return dt, (offset == 0)
     return None, None
