@@ -189,25 +189,53 @@ def zona_horaria_sorteo_usa(nombre_db):
     return TZ_ESTE
 
 
-def calcular_fechas_esperadas_usa(nombre_db):
-    """Retorna fecha local de la tarjeta y día operativo Cuba del sorteo."""
+def calcular_fechas_esperadas_usa(nombre_db, ahora_utc=None):
+    """Retorna la fecha local y el día operativo del último sorteo ya celebrado.
+
+    No asigna una fecha a un sorteo futuro. Si todavía no hubo una ocurrencia
+    dentro del día operativo Cuba actual, devuelve (None, None) para que el
+    scraper espere al siguiente ciclo sin reintentar tarjetas del día anterior.
+    """
     hora_sorteo = parsear_hora_sorteo(nombre_db)
-    zona = zona_horaria_sorteo_usa(nombre_db)
-    ahora_local = datetime.now(zona)
     if not hora_sorteo:
-        instante_sorteo = datetime.combine(ahora_local.date(), datetime.min.time(), tzinfo=zona)
+        return None, None
+
+    if ahora_utc is None:
+        ahora_utc = datetime.now(timezone.utc)
+    elif ahora_utc.tzinfo is None:
+        # Un datetime naive de prueba se interpreta explícitamente como UTC.
+        ahora_utc = ahora_utc.replace(tzinfo=timezone.utc)
     else:
-        hora, minuto = hora_sorteo
-        hoy_sorteo = ahora_local.replace(hour=hora, minute=minuto, second=0, microsecond=0)
-        ayer_sorteo = hoy_sorteo - timedelta(days=1)
-        # Elegir la ocurrencia que pertenece al día operativo vigente en Cuba.
-        dia_operativo = fecha_operativa_actual()
-        candidatos = (hoy_sorteo, ayer_sorteo)
-        validos = [x for x in candidatos if fecha_operativa_cuba(x) == dia_operativo]
-        instante_sorteo = validos[0] if validos else (hoy_sorteo if ahora_local >= hoy_sorteo else ayer_sorteo)
-    fecha_local = instante_sorteo.date()
-    fecha_cuba_sorteo = fecha_operativa_cuba(instante_sorteo)
-    return fecha_local.strftime("%Y-%m-%d"), fecha_cuba_sorteo
+        ahora_utc = ahora_utc.astimezone(timezone.utc)
+
+    zona = zona_horaria_sorteo_usa(nombre_db)
+    ahora_local = ahora_utc.astimezone(zona)
+    ahora_cuba = obtener_hora_cuba(ahora_utc)
+    dia_operativo = fecha_operativa_actual(ahora_cuba)
+    hora, minuto = hora_sorteo
+
+    candidatos = []
+    for dias_atras in (0, 1):
+        fecha_candidata = ahora_local.date() - timedelta(days=dias_atras)
+        candidato = datetime.combine(
+            fecha_candidata, datetime.min.time()
+        ).replace(hour=hora, minute=minuto, tzinfo=zona)
+
+        instante_utc = candidato.astimezone(timezone.utc)
+        if instante_utc > ahora_utc:
+            continue
+
+        fecha_operativa = fecha_operativa_cuba(candidato)
+        if fecha_operativa == dia_operativo:
+            candidatos.append((instante_utc, candidato, fecha_operativa))
+
+    if not candidatos:
+        return None, None
+
+    _, instante_sorteo, fecha_cuba_sorteo = max(
+        candidatos, key=lambda item: item[0]
+    )
+    return instante_sorteo.date().isoformat(), fecha_cuba_sorteo
 
 
 def calcular_fecha_esperada_usa(nombre_db):
@@ -353,6 +381,13 @@ def scrape_lotteryusa(page):
 
     for nombre_db, juegos in URLS_MULTI.items():
         fecha_esperada_local, fecha_esperada_cuba = calcular_fechas_esperadas_usa(nombre_db)
+        if not fecha_esperada_local or not fecha_esperada_cuba:
+            print(
+                f"  ⏭️ {nombre_db}: aún no hay un sorteo celebrado "
+                f"dentro del día operativo Cuba {fecha_operativa_actual()}."
+            )
+            continue
+
         resultado_sorteo = {
             "sorteo_nombre": nombre_db, "fecha": fecha_esperada_cuba, "fuente": "lotteryusa",
             "pick2": "", "pick3": "", "pick4": "", "pick5": "",
