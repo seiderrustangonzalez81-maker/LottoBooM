@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m py_compile scraper.py
           python scripts/check_scraper_startup.py
+          python -m unittest discover -s tests -p 'test_cuba_timezone.py'
 
   scrape:
     if: github.event_name != 'pull_request'
