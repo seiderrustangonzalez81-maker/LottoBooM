@@ -134,5 +134,25 @@
     "fijo": "45",
     "corrido_1": "41",
     "corrido_2": "49"
+  },
+  {
+    "sorteo_nombre": "Real Noche",
+    "numeros": [
+      "53",
+      "17",
+      "44"
+    ],
+    "fecha": "2026-12-25",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "91",
+      "65",
+      "04"
+    ],
+    "fecha": "2026-12-25",
+    "fuente": "enloteria"
   }
 ]
