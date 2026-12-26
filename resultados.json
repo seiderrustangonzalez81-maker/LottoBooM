@@ -230,5 +230,25 @@
     "fijo": "50",
     "corrido_1": "79",
     "corrido_2": "06"
+  },
+  {
+    "sorteo_nombre": "Loteka Tarde",
+    "numeros": [
+      "20",
+      "75",
+      "98"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 3PM",
+    "numeros": [
+      "04",
+      "43",
+      "47"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
   }
 ]
