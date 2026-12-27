@@ -246,5 +246,15 @@
     ],
     "fecha": "2026-12-27",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 4PM",
+    "numeros": [
+      "71",
+      "96",
+      "55"
+    ],
+    "fecha": "2026-12-27",
+    "fuente": "enloteria"
   }
 ]
