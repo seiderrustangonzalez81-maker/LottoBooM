@@ -276,5 +276,15 @@
     ],
     "fecha": "2026-12-27",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 6PM",
+    "numeros": [
+      "14",
+      "07",
+      "89"
+    ],
+    "fecha": "2026-12-27",
+    "fuente": "enloteria"
   }
 ]
