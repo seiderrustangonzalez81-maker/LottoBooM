@@ -189,19 +189,32 @@ def zona_horaria_sorteo_usa(nombre_db):
     return TZ_ESTE
 
 
-def calcular_fechas_esperadas_usa(nombre_db):
-    """Retorna fecha local de la tarjeta y día operativo Cuba del sorteo."""
+def calcular_fechas_esperadas_usa(nombre_db, ahora_local=None, dia_operativo=None):
+    """
+    Retorna (fecha local, día operativo Cuba) solo si el sorteo de hoy ya ocurrió.
+    Antes de su hora local devuelve (None, None): la tarjeta anterior pertenece
+    al sorteo previo y no debe etiquetarse como resultado del día actual.
+    Los argumentos opcionales permiten pruebas deterministas.
+    """
     hora_sorteo = parsear_hora_sorteo(nombre_db)
     zona = zona_horaria_sorteo_usa(nombre_db)
-    ahora_local = datetime.now(zona)
+    ahora_local = ahora_local or datetime.now(zona)
+    if ahora_local.tzinfo is None:
+        raise ValueError("ahora_local debe incluir una zona horaria")
+    ahora_local = ahora_local.astimezone(zona)
     if not hora_sorteo:
         instante_sorteo = datetime.combine(ahora_local.date(), datetime.min.time(), tzinfo=zona)
     else:
         hora, minuto = hora_sorteo
         hoy_sorteo = ahora_local.replace(hour=hora, minute=minuto, second=0, microsecond=0)
         ayer_sorteo = hoy_sorteo - timedelta(days=1)
-        # Elegir la ocurrencia que pertenece al día operativo vigente en Cuba.
-        dia_operativo = fecha_operativa_actual()
+        dia_operativo = dia_operativo or fecha_operativa_actual()
+
+        # No consultar una tarjeta esperando el resultado de un sorteo futuro.
+        # Evita falsos fallos y reintentos antes de la hora oficial local.
+        if ahora_local < hoy_sorteo and fecha_operativa_cuba(hoy_sorteo) == dia_operativo:
+            return None, None
+
         candidatos = (hoy_sorteo, ayer_sorteo)
         validos = [x for x in candidatos if fecha_operativa_cuba(x) == dia_operativo]
         instante_sorteo = validos[0] if validos else (hoy_sorteo if ahora_local >= hoy_sorteo else ayer_sorteo)
@@ -353,6 +366,9 @@ def scrape_lotteryusa(page):
 
     for nombre_db, juegos in URLS_MULTI.items():
         fecha_esperada_local, fecha_esperada_cuba = calcular_fechas_esperadas_usa(nombre_db)
+        if fecha_esperada_local is None:
+            print(f"  ⏭️ [{nombre_db}] Sorteo aún futuro en su zona local; se omite hasta después de la hora programada.")
+            continue
         resultado_sorteo = {
             "sorteo_nombre": nombre_db, "fecha": fecha_esperada_cuba, "fuente": "lotteryusa",
             "pick2": "", "pick3": "", "pick4": "", "pick5": "",
