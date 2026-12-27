@@ -386,5 +386,45 @@
     "fijo": "16",
     "corrido_1": "95",
     "corrido_2": "44"
+  },
+  {
+    "sorteo_nombre": "La Primera Noche",
+    "numeros": [
+      "88",
+      "96",
+      "27"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real Noche",
+    "numeros": [
+      "64",
+      "07",
+      "54"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "42",
+      "18",
+      "07"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "02",
+      "91",
+      "65"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
   }
 ]
