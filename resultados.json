@@ -236,5 +236,15 @@
     "fijo": "77",
     "corrido_1": "72",
     "corrido_2": "98"
+  },
+  {
+    "sorteo_nombre": "Leidsa",
+    "numeros": [
+      "83",
+      "28",
+      "34"
+    ],
+    "fecha": "2026-12-27",
+    "fuente": "enloteria"
   }
 ]
