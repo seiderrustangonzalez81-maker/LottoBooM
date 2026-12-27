@@ -342,5 +342,27 @@
     ],
     "fecha": "2026-12-26",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "90",
+      "22",
+      "47"
+    ],
+    "fecha": "2026-12-26",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Georgia 6:59 PM",
+    "fecha": "2026-12-26",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "383",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "83",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
