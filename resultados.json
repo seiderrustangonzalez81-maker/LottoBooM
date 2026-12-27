@@ -172,5 +172,15 @@
     "fijo": "04",
     "corrido_1": "03",
     "corrido_2": "20"
+  },
+  {
+    "sorteo_nombre": "Anguilla 2PM",
+    "numeros": [
+      "85",
+      "28",
+      "07"
+    ],
+    "fecha": "2026-12-27",
+    "fuente": "enloteria"
   }
 ]
