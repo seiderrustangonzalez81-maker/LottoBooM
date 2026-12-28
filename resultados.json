@@ -84,9 +84,29 @@
   {
     "sorteo_nombre": "El Quinielon Dia",
     "numeros": [
+      "63",
       "65",
-      "46",
-      "56"
+      "46"
+    ],
+    "fecha": "2026-12-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Primera",
+    "numeros": [
+      "80",
+      "47",
+      "61"
+    ],
+    "fecha": "2026-12-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom",
+    "numeros": [
+      "88",
+      "10",
+      "08"
     ],
     "fecha": "2026-12-28",
     "fuente": "enloteria"
