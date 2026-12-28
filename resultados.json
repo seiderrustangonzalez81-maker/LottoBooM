@@ -60,5 +60,15 @@
     "fijo": "07",
     "corrido_1": "04",
     "corrido_2": "43"
+  },
+  {
+    "sorteo_nombre": "Haiti Bolet 10:30 AM",
+    "numeros": [
+      "58",
+      "03",
+      "53"
+    ],
+    "fecha": "2026-12-28",
+    "fuente": "enloteria"
   }
 ]
