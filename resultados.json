@@ -48,5 +48,27 @@
     ],
     "fecha": "2026-12-29",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Haiti Bolet 10:30 AM",
+    "numeros": [
+      "69",
+      "73",
+      "76"
+    ],
+    "fecha": "2026-12-29",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Tennessee 10:20 AM",
+    "fecha": "2026-12-29",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "150",
+    "pick4": "2782",
+    "pick5": "",
+    "fijo": "50",
+    "corrido_1": "27",
+    "corrido_2": "82"
   }
 ]
