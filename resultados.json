@@ -374,5 +374,15 @@
     "fijo": "37",
     "corrido_1": "50",
     "corrido_2": "55"
+  },
+  {
+    "sorteo_nombre": "Loteka",
+    "numeros": [
+      "96",
+      "16",
+      "40"
+    ],
+    "fecha": "2026-12-28",
+    "fuente": "enloteria"
   }
 ]
