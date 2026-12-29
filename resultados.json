@@ -352,5 +352,27 @@
     ],
     "fecha": "2026-12-28",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 8PM",
+    "numeros": [
+      "21",
+      "10",
+      "46"
+    ],
+    "fecha": "2026-12-28",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Georgia 6:59 PM",
+    "fecha": "2026-12-28",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "437",
+    "pick4": "5055",
+    "pick5": "",
+    "fijo": "37",
+    "corrido_1": "50",
+    "corrido_2": "55"
   }
 ]
