@@ -38,5 +38,15 @@
     ],
     "fecha": "2026-12-30",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 11AM",
+    "numeros": [
+      "92",
+      "99",
+      "09"
+    ],
+    "fecha": "2026-12-30",
+    "fuente": "enloteria"
   }
 ]
