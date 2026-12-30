@@ -332,5 +332,15 @@
     ],
     "fecha": "2026-12-30",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 7PM",
+    "numeros": [
+      "76",
+      "90",
+      "46"
+    ],
+    "fecha": "2026-12-30",
+    "fuente": "enloteria"
   }
 ]
