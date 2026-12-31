@@ -110,5 +110,25 @@
     ],
     "fecha": "2026-12-31",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "King Lottery Día",
+    "numeros": [
+      "10",
+      "48",
+      "10"
+    ],
+    "fecha": "2026-12-31",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "La Suerte",
+    "numeros": [
+      "49",
+      "27",
+      "54"
+    ],
+    "fecha": "2026-12-31",
+    "fuente": "enloteria"
   }
 ]
