@@ -282,5 +282,15 @@
     ],
     "fecha": "2026-12-31",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Haiti Bolet 5:30 PM",
+    "numeros": [
+      "40",
+      "82",
+      "53"
+    ],
+    "fecha": "2026-12-31",
+    "fuente": "enloteria"
   }
 ]
