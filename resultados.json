@@ -532,5 +532,17 @@
     "fijo": "40",
     "corrido_1": "98",
     "corrido_2": "60"
+  },
+  {
+    "sorteo_nombre": "Texas 10:12 PM",
+    "fecha": "2026-12-30",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "197",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "97",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
