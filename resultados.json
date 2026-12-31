@@ -352,5 +352,15 @@
     ],
     "fecha": "2026-12-30",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Anguilla 8PM",
+    "numeros": [
+      "16",
+      "35",
+      "84"
+    ],
+    "fecha": "2026-12-30",
+    "fuente": "enloteria"
   }
 ]
