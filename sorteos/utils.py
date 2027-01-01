@@ -1,4 +1,4 @@
-from LottoBooM.utils import es_verano_cuba
+from LottoBooM.utils import es_verano_cuba, nombre_dia_semana_es
 # -*- coding: utf-8 -*-
 from datetime import datetime, timedelta
 from django.utils import timezone
@@ -48,9 +48,7 @@ def obtener_hora_desde_horarios(sorteo, fecha=None):
         return None
 
     fecha = _fecha_local(fecha)
-    dia_es = MAPA_DIAS.get(fecha.strftime('%A').lower())
-    if not dia_es:
-        return None
+    dia_es = nombre_dia_semana_es(fecha)
 
     temp = _temporada(fecha)
     if temp not in sorteo.horarios:
