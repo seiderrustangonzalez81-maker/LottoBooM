@@ -452,11 +452,11 @@
     "fecha": "2026-12-31",
     "fuente": "lotteryusa",
     "pick2": "76",
-    "pick3": "",
-    "pick4": "",
-    "pick5": "",
-    "fijo": "",
-    "corrido_1": "",
-    "corrido_2": ""
+    "pick3": "100",
+    "pick4": "0191",
+    "pick5": "35472",
+    "fijo": "00",
+    "corrido_1": "01",
+    "corrido_2": "91"
   }
 ]
