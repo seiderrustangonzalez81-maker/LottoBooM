@@ -50,5 +50,17 @@
     ],
     "fecha": "2027-01-01",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Georgia 12:30 PM",
+    "fecha": "2027-01-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "977",
+    "pick4": "",
+    "pick5": "",
+    "fijo": "77",
+    "corrido_1": "",
+    "corrido_2": ""
   }
 ]
