@@ -458,5 +458,15 @@
     "fijo": "00",
     "corrido_1": "01",
     "corrido_2": "91"
+  },
+  {
+    "sorteo_nombre": "New York Noche",
+    "numeros": [
+      "73",
+      "14",
+      "98"
+    ],
+    "fecha": "2026-12-31",
+    "fuente": "enloteria"
   }
 ]
