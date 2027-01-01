@@ -40,5 +40,15 @@
     ],
     "fecha": "2027-01-01",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Real",
+    "numeros": [
+      "07",
+      "54",
+      "75"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
   }
 ]
