@@ -10,5 +10,35 @@
     "fijo": "25",
     "corrido_1": "33",
     "corrido_2": "17"
+  },
+  {
+    "sorteo_nombre": "La Primera",
+    "numeros": [
+      "15",
+      "33",
+      "44"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "LoteDom",
+    "numeros": [
+      "55",
+      "84",
+      "48"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quinielon Dia",
+    "numeros": [
+      "95",
+      "66",
+      "48"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
   }
 ]
