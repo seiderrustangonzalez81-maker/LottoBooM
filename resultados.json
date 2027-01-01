@@ -98,5 +98,17 @@
     "fijo": "95",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Florida 1:35 PM",
+    "fecha": "2027-01-01",
+    "fuente": "lotteryusa",
+    "pick2": "83",
+    "pick3": "030",
+    "pick4": "3886",
+    "pick5": "53606",
+    "fijo": "30",
+    "corrido_1": "38",
+    "corrido_2": "86"
   }
 ]
