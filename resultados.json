@@ -166,5 +166,17 @@
     ],
     "fecha": "2027-01-01",
     "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "Florida 9:45 PM",
+    "fecha": "2027-01-01",
+    "fuente": "lotteryusa",
+    "pick2": "46",
+    "pick3": "150",
+    "pick4": "5010",
+    "pick5": "31081",
+    "fijo": "50",
+    "corrido_1": "50",
+    "corrido_2": "10"
   }
 ]
