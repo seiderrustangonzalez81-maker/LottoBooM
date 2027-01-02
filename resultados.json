@@ -200,5 +200,17 @@
     "fijo": "41",
     "corrido_1": "78",
     "corrido_2": "11"
+  },
+  {
+    "sorteo_nombre": "New Jersey 10:57 PM",
+    "fecha": "2027-01-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "579",
+    "pick4": "9981",
+    "pick5": "",
+    "fijo": "79",
+    "corrido_1": "99",
+    "corrido_2": "81"
   }
 ]
