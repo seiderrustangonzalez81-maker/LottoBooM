@@ -224,5 +224,17 @@
     "fijo": "00",
     "corrido_1": "",
     "corrido_2": ""
+  },
+  {
+    "sorteo_nombre": "Georgia 11:34 PM",
+    "fecha": "2027-01-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "471",
+    "pick4": "2031",
+    "pick5": "",
+    "fijo": "71",
+    "corrido_1": "20",
+    "corrido_2": "31"
   }
 ]
