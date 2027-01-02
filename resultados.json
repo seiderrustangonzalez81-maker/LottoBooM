@@ -146,5 +146,25 @@
     "fijo": "83",
     "corrido_1": "79",
     "corrido_2": "11"
+  },
+  {
+    "sorteo_nombre": "Real Noche",
+    "numeros": [
+      "52",
+      "40",
+      "13"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "El Quemaito Mayor",
+    "numeros": [
+      "62",
+      "98",
+      "28"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
   }
 ]
