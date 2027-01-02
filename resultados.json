@@ -178,5 +178,27 @@
     "fijo": "50",
     "corrido_1": "50",
     "corrido_2": "10"
+  },
+  {
+    "sorteo_nombre": "New York Noche",
+    "numeros": [
+      "41",
+      "78",
+      "11"
+    ],
+    "fecha": "2027-01-01",
+    "fuente": "enloteria"
+  },
+  {
+    "sorteo_nombre": "New York 10:30 PM",
+    "fecha": "2027-01-01",
+    "fuente": "lotteryusa",
+    "pick2": "",
+    "pick3": "741",
+    "pick4": "7811",
+    "pick5": "",
+    "fijo": "41",
+    "corrido_1": "78",
+    "corrido_2": "11"
   }
 ]
